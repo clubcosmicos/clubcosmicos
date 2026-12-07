@@ -43,9 +43,87 @@
     // MOTOR NATIVO ULTRARRÁPIDO AGENDATÉ (0 DEPENDENCIAS PESADAS, 100% COMPATIBLE)
     // =========================================================================
     const STUDIO_WHATSAPP = '573136620720';
-    const WORK_START_MIN = 9 * 60;  // 9:00 AM
-    const WORK_END_MIN = 19 * 60;   // 7:00 PM
+    const WORK_START_MIN = 9 * 60;          // 9:00 AM
+    const WORK_END_WEEKDAY_MIN = 21 * 60;   // 9:00 PM (Lun - Sáb)
+    const WORK_END_SUNDAY_MIN = 19 * 60;    // 7:00 PM (Domingos)
     const SLOT_STEP_MIN = 30;
+
+    function isSundayDate(isoDate) {
+      if (!isoDate) return false;
+      const [y, m, d] = isoDate.split('-').map(Number);
+      return new Date(y, m - 1, d).getDay() === 0;
+    }
+
+    function getWorkEndMin(isoDate) {
+      return isSundayDate(isoDate) ? WORK_END_SUNDAY_MIN : WORK_END_WEEKDAY_MIN;
+    }
+
+    const EXTRA_ADDONS = [
+      {
+        id: 'ext-club-colombia',
+        category: 'beer',
+        icon: '🍺',
+        name: 'Cerveza Club Colombia',
+        description: 'Bien fría durante tu sesión',
+        price: 4000,
+        tag: 'Cerveza'
+      },
+      {
+        id: 'ext-aguila-negra',
+        category: 'beer',
+        icon: '🍺',
+        name: 'Cerveza Águila Negra',
+        description: 'Bien fría durante tu sesión',
+        price: 4000,
+        tag: 'Cerveza'
+      },
+      {
+        id: 'ext-coronita',
+        category: 'beer',
+        icon: '🍺',
+        name: 'Cerveza Coronita',
+        description: 'Importada bien fría',
+        price: 5000,
+        tag: 'Cerveza'
+      },
+      {
+        id: 'ext-mask-premium',
+        category: 'mask',
+        icon: '🖤',
+        name: 'Mascarilla Negra Premium',
+        description: 'Limpieza profunda de poros y puntos negros',
+        price: 7000,
+        tag: 'Facial Premium'
+      },
+      {
+        id: 'ext-mask-vip',
+        category: 'mask',
+        icon: '✨',
+        name: 'Mascarilla Negra VIP',
+        description: 'Limpieza profunda + vaporizador, exfoliación e hidratación',
+        price: 10000,
+        tag: 'Facial VIP'
+      }
+    ];
+
+    const HAIR_FADES = [
+      { id: 'fade-low', name: 'Low Fade (Desvanecido Bajo)', desc: 'Degradado sutil cerca de oreja y nuca' },
+      { id: 'fade-mid', name: 'Mid Fade (Desvanecido Medio)', desc: 'Equilibrado a altura media' },
+      { id: 'fade-high', name: 'High Fade (Desvanecido Alto)', desc: 'Contraste alto y limpio' },
+      { id: 'fade-taper', name: 'Taper Fade (Clásico)', desc: 'Desvanecido en patillas y nuca' },
+      { id: 'fade-skin', name: 'Skin / Razor Fade (A Cuchilla)', desc: 'Desde cero al ras con navaja' },
+      { id: 'fade-drop', name: 'Drop Fade (Caída Curva)', desc: 'Curva anatómica detrás de la oreja' },
+      { id: 'fade-burst', name: 'Burst Fade / Mullet / Mohawk', desc: 'Arco semicircular en laterales' },
+      { id: 'fade-classic', name: 'Degradado Clásico a Tijera', desc: 'Acabado natural tradicional' }
+    ];
+
+    const BEARD_FADES = [
+      { id: 'beard-fade', name: 'Desvanecido en Patillas (Beard Fade)', desc: 'Transición suave del corte a la barba' },
+      { id: 'beard-razor', name: 'Barba Perfilada a Navaja', desc: 'Contornos nítidos en pómulos y cuello' },
+      { id: 'beard-shadow', name: 'Barba Sombreada (Shadow)', desc: 'Rebaje uniforme con degradado sutil' },
+      { id: 'beard-sculpted', name: 'Barba Larga / Esculpida', desc: 'Volumen estructurado e hidratación' },
+      { id: 'beard-goatee', name: 'Candado / Diseño Personalizado', desc: 'Definición precisa en bigote y mentón' }
+    ];
 
     const INITIAL_SERVICES = [
       {
@@ -362,6 +440,9 @@
       catalogCategory: 'service', // 'service' | 'membership'
       membershipSubFilter: 'all', // 'all' | 'corte' | 'corte-barba'
       selectedServiceId: INITIAL_SERVICES[0].id,
+      selectedExtras: {}, // { [extraId]: quantity }
+      selectedHairFade: '',
+      selectedBeardFade: '',
       selectedDate: getTodayStr(),
       selectedStartMin: null,
       clientName: '',
@@ -431,6 +512,28 @@
       return state.services.find(s => s.id === state.selectedServiceId) || state.services[0];
     }
 
+    function getSelectedExtrasList() {
+      const list = [];
+      EXTRA_ADDONS.forEach(ext => {
+        const qty = Number(state.selectedExtras[ext.id] || 0);
+        if (qty > 0) {
+          list.push({
+            id: ext.id,
+            icon: ext.icon,
+            name: ext.name,
+            qty,
+            unitPrice: ext.price,
+            subtotal: ext.price * qty
+          });
+        }
+      });
+      return list;
+    }
+
+    function getExtrasTotal() {
+      return getSelectedExtrasList().reduce((acc, item) => acc + item.subtotal, 0);
+    }
+
     function getAvailableSlots() {
       const srv = getSelectedService();
       if (!srv) return [];
@@ -439,6 +542,7 @@
       const todayStr = getTodayStr();
       const now = new Date();
       const currentMinutesNow = now.getHours() * 60 + now.getMinutes();
+      const dayWorkEndMin = getWorkEndMin(state.selectedDate);
 
       const dayAppointments = state.appointments.filter(
         a => a.date === state.selectedDate && a.status !== 'Cancelada'
@@ -446,7 +550,7 @@
       const dayBlocks = state.blocks.filter(b => b.date === state.selectedDate);
       if (dayBlocks.some(b => b.fullDay)) return [];
 
-      for (let start = WORK_START_MIN; start + duration <= WORK_END_MIN; start += SLOT_STEP_MIN) {
+      for (let start = WORK_START_MIN; start + duration <= dayWorkEndMin; start += SLOT_STEP_MIN) {
         const end = start + duration;
         if (state.selectedDate === todayStr && start <= currentMinutesNow + 15) continue;
 
@@ -480,22 +584,32 @@
       const isMem = apt.bookingType === 'membership';
       const syncUrl = getBookingSyncUrl(apt);
       const syncFooter = syncUrl ? `\n\n📲 *Sync Admin:* ${syncUrl}` : '';
+      const fadeLines = [
+        apt.hairFade ? `💈 *Desvanecido Cabello:* ${apt.hairFade}` : '',
+        apt.beardFade ? `🧔 *Desvanecido Barba:* ${apt.beardFade}` : ''
+      ].filter(Boolean).join('\n');
+      const extrasLine = (apt.extras && apt.extras.length > 0)
+        ? `🎁 *Adicionales:* ${apt.extras.map(ex => `${ex.qty > 1 ? ex.qty + 'x ' : ''}${ex.name} (${formatCOP(ex.subtotal)})`).join(', ')}`
+        : '';
+      const extraDetails = [fadeLines, extrasLine].filter(Boolean).join('\n');
+      const extraBlock = extraDetails ? `\n${extraDetails}` : '';
+
       return (isMem
         ? `Hola *AgendaTÉ*, quiero activar mi *Membresía VIP Preferencial*:\n\n` +
           `👑 *Pase:* ${apt.code}\n` +
           `🎟️ *Plan:* ${apt.serviceName}\n` +
           `📅 *1er Corte Agendado:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
           `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
-          `👤 *Cliente:* ${apt.clientName}\n` +
-          `💵 *Valor Mensual (10% DTO):* ${formatCOP(apt.price)}\n\n` +
+          `👤 *Cliente:* ${apt.clientName}${extraBlock}\n` +
+          `💵 *Valor Total:* ${formatCOP(apt.price)}\n\n` +
           `¡Listo para disfrutar de atención preferencial!`
         : `Hola *AgendaTÉ*, acabo de agendar mi cita:\n\n` +
           `🔖 *Código:* ${apt.code}\n` +
           `✂️ *Servicio:* ${apt.serviceName} (${apt.duration} min)\n` +
           `📅 *Fecha:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
           `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
-          `👤 *Cliente:* ${apt.clientName}\n` +
-          `💵 *Valor:* ${formatCOP(apt.price)}\n\n` +
+          `👤 *Cliente:* ${apt.clientName}${extraBlock}\n` +
+          `💵 *Valor Total:* ${formatCOP(apt.price)}\n\n` +
           `¡Nos vemos pronto!`) + syncFooter;
     }
 
@@ -572,6 +686,29 @@
       render();
     };
 
+    window.toggleExtra = (extraId, delta) => {
+      const ext = EXTRA_ADDONS.find(e => e.id === extraId);
+      if (!ext) return;
+      const cur = Number(state.selectedExtras[extraId] || 0);
+      if (ext.category === 'mask' && delta === undefined) {
+        state.selectedExtras[extraId] = cur > 0 ? 0 : 1;
+      } else {
+        const next = Math.max(0, Math.min(10, cur + (delta || 1)));
+        state.selectedExtras[extraId] = next;
+      }
+      render();
+    };
+
+    window.toggleHairFade = (fadeName) => {
+      state.selectedHairFade = state.selectedHairFade === fadeName ? '' : fadeName;
+      render();
+    };
+
+    window.toggleBeardFade = (fadeName) => {
+      state.selectedBeardFade = state.selectedBeardFade === fadeName ? '' : fadeName;
+      render();
+    };
+
     window.updateClientField = (field, val) => {
       state[field] = val;
     };
@@ -600,6 +737,10 @@
 
       const randomCode = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
       const isMembership = srv.type === 'membership';
+      const extrasList = getSelectedExtrasList();
+      const extrasTotal = extrasList.reduce((acc, item) => acc + item.subtotal, 0);
+      const totalPrice = srv.price + extrasTotal;
+
       const newApt = {
         id: `APT-${Date.now()}`,
         code: randomCode,
@@ -607,8 +748,13 @@
         serviceName: isMembership ? `${srv.name} (Activación + 1er Corte)` : srv.name,
         bookingType: isMembership ? 'membership' : 'service',
         duration: srv.duration,
-        price: srv.price,
-        regularPrice: srv.regularPrice || null,
+        basePrice: srv.price,
+        extras: extrasList,
+        extrasTotal,
+        hairFade: state.selectedHairFade || null,
+        beardFade: state.selectedBeardFade || null,
+        price: totalPrice,
+        regularPrice: srv.regularPrice ? srv.regularPrice + extrasTotal : null,
         date: state.selectedDate,
         startMinutes: state.selectedStartMin,
         clientName: state.clientName.trim(),
@@ -642,6 +788,9 @@
     window.resetBooking = () => {
       state.bookingStep = 1;
       state.selectedStartMin = null;
+      state.selectedExtras = {};
+      state.selectedHairFade = '';
+      state.selectedBeardFade = '';
       state.confirmedBooking = null;
       state.bookingError = '';
       render();
@@ -732,7 +881,7 @@
       const date = document.getElementById('blk-date').value;
       const fullDay = document.getElementById('blk-fullday').checked;
       const start = Number(document.getElementById('blk-start')?.value || WORK_START_MIN);
-      const end = Number(document.getElementById('blk-end')?.value || WORK_END_MIN);
+      const end = Number(document.getElementById('blk-end')?.value || getWorkEndMin(date));
       const reason = document.getElementById('blk-reason').value.trim() || 'Bloqueado';
 
       if (!fullDay && end <= start) {
@@ -751,7 +900,7 @@
         date,
         fullDay,
         startMinutes: fullDay ? WORK_START_MIN : start,
-        endMinutes: fullDay ? WORK_END_MIN : end,
+        endMinutes: fullDay ? getWorkEndMin(date) : end,
         reason
       });
       saveStorage('agendate_blocks_v4', state.blocks);
@@ -956,8 +1105,9 @@
                 Elige tu servicio o membresía VIP con 10% de descuento, selecciona tu horario y confirma directo por WhatsApp.
               </p>
             </div>
-            <div class="text-xs text-[#C0C0C8] bg-[#12121B] px-3.5 py-2 rounded-xl border border-white/10 self-start md:self-auto">
-              ⏰ Horario: <strong class="text-white">9:00 AM – 7:00 PM</strong>
+            <div class="text-xs text-[#C0C0C8] bg-[#12121B] px-3.5 py-2.5 rounded-xl border border-white/10 self-start md:self-auto space-y-0.5">
+              <div>⏰ Lun–Sáb: <strong class="text-white">9:00 AM – 9:00 PM</strong></div>
+              <div>🗓️ Domingos: <strong class="text-[#D4AF37]">9:00 AM – 7:00 PM</strong></div>
             </div>
           </div>
         `;
@@ -996,6 +1146,29 @@
                     <span class="text-[#C0C0C8]">Detalle:</span>
                     <span class="font-bold text-white text-right">${escapeHtml(apt.serviceName)} (${apt.duration} min)</span>
                   </div>
+                  ${apt.hairFade ? `
+                    <div class="flex justify-between text-xs sm:text-sm gap-3">
+                      <span class="text-[#C0C0C8]">Desvanecido Cabello:</span>
+                      <span class="font-semibold text-white text-right">${escapeHtml(apt.hairFade)}</span>
+                    </div>
+                  ` : ''}
+                  ${apt.beardFade ? `
+                    <div class="flex justify-between text-xs sm:text-sm gap-3">
+                      <span class="text-[#C0C0C8]">Desvanecido Barba:</span>
+                      <span class="font-semibold text-white text-right">${escapeHtml(apt.beardFade)}</span>
+                    </div>
+                  ` : ''}
+                  ${apt.extras && apt.extras.length > 0 ? `
+                    <div class="pt-2 border-t border-white/10 space-y-1">
+                      <span class="text-xs text-[#C0C0C8] block">Adicionales:</span>
+                      ${apt.extras.map(ex => `
+                        <div class="flex justify-between text-xs gap-2">
+                          <span class="text-white/90">${ex.qty > 1 ? ex.qty + 'x ' : ''}${escapeHtml(ex.name)}</span>
+                          <span class="text-[#D4AF37] font-semibold">${formatCOP(ex.subtotal)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
                   <div class="flex justify-between text-xs sm:text-sm gap-3">
                     <span class="text-[#C0C0C8]">Fecha y Hora:</span>
                     <span class="font-bold text-[#3B82F6] text-right">${formatDateSpanish(apt.date)} · ${minutesToTime(apt.startMinutes)}</span>
@@ -1138,6 +1311,128 @@
           });
           html += `</div></section>`;
 
+          // ADICIONALES: CERVEZAS & MASCARILLA NEGRA
+          const selectedExtrasCount = getSelectedExtrasList().reduce((acc, e) => acc + e.qty, 0);
+          html += `
+            <section>
+              <div class="flex items-center justify-between mb-3.5">
+                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-full bg-[#3B82F6] text-white text-xs font-extrabold inline-flex items-center justify-center">+</span>
+                  Adicionales: Cervezas & Mascarilla Negra
+                </h2>
+                <span class="text-xs ${selectedExtrasCount > 0 ? 'text-[#D4AF37] font-bold' : 'text-[#C0C0C8]'}">
+                  ${selectedExtrasCount > 0 ? `${selectedExtrasCount} agregado(s)` : 'Opcional'}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${EXTRA_ADDONS.map(ext => {
+                  const qty = Number(state.selectedExtras[ext.id] || 0);
+                  const active = qty > 0;
+                  if (ext.category === 'beer') {
+                    return `
+                      <div class="p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                        active ? 'bg-gradient-to-br from-[#1A1812] to-[#12121B] border-[#D4AF37]' : 'bg-[#12121B] border-white/10'
+                      }">
+                        <div>
+                          <div class="flex items-center gap-1.5">
+                            <span>${ext.icon}</span>
+                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">${ext.tag}</span>
+                          </div>
+                          <h3 class="font-bold text-white text-sm mt-1.5">${escapeHtml(ext.name)}</h3>
+                          <p class="text-[11px] text-[#C0C0C8]">${escapeHtml(ext.description)}</p>
+                          <div class="text-sm font-extrabold text-[#D4AF37] mt-1">${formatCOP(ext.price)}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button type="button" onclick="toggleExtra('${ext.id}', -1)" ${qty === 0 ? 'disabled' : ''}
+                            class="w-8 h-8 rounded-lg border border-white/15 font-bold text-sm flex items-center justify-center ${qty === 0 ? 'text-white/25 cursor-not-allowed' : 'bg-[#0A0A10] text-white hover:border-[#D4AF37]'}">
+                            −
+                          </button>
+                          <span class="w-6 text-center text-sm font-extrabold ${active ? 'text-[#D4AF37]' : 'text-[#C0C0C8]'}">${qty}</span>
+                          <button type="button" onclick="toggleExtra('${ext.id}', 1)"
+                            class="w-8 h-8 rounded-lg bg-[#D4AF37] text-[#0A0A10] font-extrabold text-sm flex items-center justify-center hover:brightness-110">
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  }
+                  return `
+                    <button type="button" onclick="toggleExtra('${ext.id}')" class="text-left p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                      active ? 'bg-gradient-to-br from-[#1A1812] to-[#12121B] border-[#D4AF37] shadow-lg shadow-[#D4AF37]/10' : 'bg-[#12121B] border-white/10 hover:border-white/25'
+                    }">
+                      <div>
+                        <div class="flex items-center gap-1.5">
+                          <span>${ext.icon}</span>
+                          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${ext.id === 'ext-mask-vip' ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40' : 'bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30'}">${ext.tag}</span>
+                        </div>
+                        <h3 class="font-bold text-white text-sm mt-1.5">${escapeHtml(ext.name)}</h3>
+                        <p class="text-[11px] text-[#C0C0C8] mt-0.5">${escapeHtml(ext.description)}</p>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="text-sm font-extrabold text-[#D4AF37]">${formatCOP(ext.price)}</div>
+                        <div class="text-[11px] font-bold mt-1 ${active ? 'text-emerald-400' : 'text-white/50'}">${active ? 'Agregado ✓' : 'Agregar +'}</div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+
+            <!-- CATÁLOGO DE DESVANECIDOS (CABELLO Y BARBA) -->
+            <section>
+              <div class="flex items-center justify-between mb-3.5">
+                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-full bg-white/10 text-[#D4AF37] text-xs font-extrabold inline-flex items-center justify-center">✂</span>
+                  Estilos de Desvanecido (Cabello & Barba)
+                </h2>
+                <span class="text-xs text-[#C0C0C8]">Elige tu estilo (opcional)</span>
+              </div>
+
+              <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-5">
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-[#D4AF37] mb-2.5">💈 Desvanecidos en Corte de Cabello</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${HAIR_FADES.map(f => {
+                      const picked = state.selectedHairFade === f.name;
+                      return `
+                        <button type="button" onclick="toggleHairFade('${escapeHtml(f.name)}')" class="text-left p-2.5 rounded-xl border transition-all ${
+                          picked ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white' : 'bg-[#0A0A10] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
+                        }">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold ${picked ? 'text-[#D4AF37]' : 'text-white'}">${escapeHtml(f.name)}</span>
+                            <span class="text-[10px] font-bold ${picked ? 'text-[#D4AF37]' : 'text-white/40'}">${picked ? '✓' : 'Elegir'}</span>
+                          </div>
+                          <p class="text-[11px] text-[#C0C0C8]/80 mt-0.5">${escapeHtml(f.desc)}</p>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <div class="pt-4 border-t border-white/10">
+                  <div class="text-xs font-bold uppercase tracking-wider text-[#3B82F6] mb-2.5">🧔 Desvanecidos y Estilos en Barba</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${BEARD_FADES.map(f => {
+                      const picked = state.selectedBeardFade === f.name;
+                      return `
+                        <button type="button" onclick="toggleBeardFade('${escapeHtml(f.name)}')" class="text-left p-2.5 rounded-xl border transition-all ${
+                          picked ? 'bg-[#3B82F6]/15 border-[#3B82F6] text-white' : 'bg-[#0A0A10] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
+                        }">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold ${picked ? 'text-[#3B82F6]' : 'text-white'}">${escapeHtml(f.name)}</span>
+                            <span class="text-[10px] font-bold ${picked ? 'text-[#3B82F6]' : 'text-white/40'}">${picked ? '✓' : 'Elegir'}</span>
+                          </div>
+                          <p class="text-[11px] text-[#C0C0C8]/80 mt-0.5">${escapeHtml(f.desc)}</p>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+            </section>
+          `;
+
           // PASO 2: FECHA
           html += `
             <section>
@@ -1207,6 +1502,10 @@
 
           // COLUMNA DERECHA (5 cols): RESUMEN Y FORMULARIO
           const isMemSel = selectedService?.type === 'membership';
+          const selectedExtrasList = getSelectedExtrasList();
+          const extrasTotal = selectedExtrasList.reduce((acc, ex) => acc + ex.subtotal, 0);
+          const grandTotal = (selectedService?.price || 0) + extrasTotal;
+          const grandRegular = selectedService?.regularPrice ? selectedService.regularPrice + extrasTotal : null;
           html += `
             <div class="lg:col-span-5 lg:sticky lg:top-24">
               <div class="bg-[#12121B] border border-white/15 rounded-3xl p-5 sm:p-6 shadow-2xl">
@@ -1234,6 +1533,25 @@
                     </div>
                   </div>
 
+                  ${(state.selectedHairFade || state.selectedBeardFade) ? `
+                    <div class="pt-2.5 border-t border-white/10 space-y-1 text-xs">
+                      ${state.selectedHairFade ? `<div><span class="text-[#C0C0C8]">Cabello:</span> <strong class="text-white">${escapeHtml(state.selectedHairFade)}</strong></div>` : ''}
+                      ${state.selectedBeardFade ? `<div><span class="text-[#C0C0C8]">Barba:</span> <strong class="text-white">${escapeHtml(state.selectedBeardFade)}</strong></div>` : ''}
+                    </div>
+                  ` : ''}
+
+                  ${selectedExtrasList.length > 0 ? `
+                    <div class="pt-2.5 border-t border-white/10 space-y-1.5 text-xs">
+                      <span class="text-[#C0C0C8] block">Adicionales</span>
+                      ${selectedExtrasList.map(ex => `
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-white">${ex.icon} ${ex.qty > 1 ? ex.qty + 'x ' : ''}${escapeHtml(ex.name)}</span>
+                          <span class="font-bold text-[#D4AF37]">${formatCOP(ex.subtotal)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+
                   <div class="grid grid-cols-2 gap-3 pt-3 border-t border-white/10 text-xs">
                     <div>
                       <span class="text-[#C0C0C8] block">Fecha</span>
@@ -1244,6 +1562,14 @@
                       <span class="font-bold mt-0.5 block ${state.selectedStartMin !== null ? 'text-[#3B82F6]' : 'text-amber-400'}">
                         ${state.selectedStartMin !== null ? minutesToTime(state.selectedStartMin) : 'Elige una hora ↑'}
                       </span>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                    <span class="text-xs font-semibold text-[#C0C0C8]">Total a pagar</span>
+                    <div class="text-right">
+                      ${grandRegular ? `<span class="block text-[11px] line-through text-[#C0C0C8]/60">${formatCOP(grandRegular)}</span>` : ''}
+                      <span class="text-lg font-extrabold text-[#D4AF37]">${formatCOP(grandTotal)}</span>
                     </div>
                   </div>
                 </div>
@@ -1384,6 +1710,11 @@
                     <p class="text-xs text-[#C0C0C8] mt-1">
                       ${apt.date} · ${minutesToTime(apt.startMinutes)} · <strong class="text-white">${escapeHtml(apt.serviceName)}</strong> · <span class="text-[#D4AF37] font-bold">${formatCOP(apt.price)}</span>
                     </p>
+                    ${(apt.hairFade || apt.beardFade || (apt.extras && apt.extras.length > 0)) ? `
+                      <p class="text-[11px] text-[#C0C0C8] mt-1">
+                        ${apt.hairFade ? `💈 ${escapeHtml(apt.hairFade)}` : ''}${apt.hairFade && apt.beardFade ? ' · ' : ''}${apt.beardFade ? `🧔 ${escapeHtml(apt.beardFade)}` : ''}${(apt.hairFade || apt.beardFade) && apt.extras && apt.extras.length > 0 ? ' · ' : ''}${apt.extras && apt.extras.length > 0 ? `🎁 ${apt.extras.map(ex => `${ex.qty > 1 ? ex.qty + 'x ' : ''}${escapeHtml(ex.name)}`).join(', ')}` : ''}
+                      </p>
+                    ` : ''}
                     <a href="https://api.whatsapp.com/send?phone=${formatPhoneForWa(apt.clientPhone)}&text=${encodeURIComponent(`Hola ${apt.clientName}, te recordamos tu cita en AgendaTÉ (${apt.date} a las ${minutesToTime(apt.startMinutes)}).`)}"
                       target="_blank" rel="noopener noreferrer" class="inline-block mt-1.5 text-xs text-[#25D366] font-semibold hover:underline">
                       💬 Recordar por WhatsApp (${escapeHtml(apt.clientPhone)})
@@ -1410,7 +1741,7 @@
 
         if (state.adminTab === 'blocks') {
           const blockHourOptions = [];
-          for (let m = WORK_START_MIN; m <= WORK_END_MIN; m += SLOT_STEP_MIN) {
+          for (let m = WORK_START_MIN; m <= WORK_END_WEEKDAY_MIN; m += SLOT_STEP_MIN) {
             blockHourOptions.push(m);
           }
           html += `
