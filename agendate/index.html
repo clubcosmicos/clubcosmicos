@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgendaTÉ · Agendamiento VIP & Servicios</title>
+  <title>AgendaTÉ · Club Cósmicos Barber Studio</title>
+  <link rel="icon" type="image/jpeg" href="/agendate/logo-club-cosmicos.jpg" />
+  <meta property="og:title" content="AgendaTÉ · Club Cósmicos Barber Studio" />
+  <meta property="og:description" content="Agendamiento VIP, servicios, cervezas, mascarillas y membresías con 10% OFF." />
+  <meta property="og:image" content="https://clubcosmicos.vercel.app/agendate/logo-club-cosmicos.jpg" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Fuente Inter -->
@@ -43,6 +47,9 @@
     // MOTOR NATIVO ULTRARRÁPIDO AGENDATÉ (0 DEPENDENCIAS PESADAS, 100% COMPATIBLE)
     // =========================================================================
     const STUDIO_WHATSAPP = '573136620720';
+    const BRAND_LOGO_SRC = window.location.protocol.startsWith('http')
+      ? '/agendate/logo-club-cosmicos.jpg'
+      : 'logo-club-cosmicos.jpg';
     const WORK_START_MIN = 9 * 60;          // 9:00 AM
     const WORK_END_WEEKDAY_MIN = 21 * 60;   // 9:00 PM (Lun - Sáb)
     const WORK_END_SUNDAY_MIN = 19 * 60;    // 7:00 PM (Domingos)
@@ -1049,9 +1056,8 @@
         <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#0A0A10]/95 border-b border-white/10">
           <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#D4AF37] via-[#B89225] to-[#7D6112] flex items-center justify-center shadow-lg shadow-[#D4AF37]/20 text-[#0A0A10] font-black text-lg">
-                ✂
-              </div>
+              <img src="${BRAND_LOGO_SRC}" alt="Club Cósmicos Barber Studio"
+                class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover border border-[#D4AF37]/50 shadow-lg shadow-[#D4AF37]/20 shrink-0" />
               <div>
                 <div class="flex items-center gap-2">
                   <span class="font-extrabold tracking-tight text-base sm:text-lg text-white">
@@ -1061,7 +1067,7 @@
                     VIP Online
                   </span>
                 </div>
-                <p class="text-[11px] text-[#C0C0C8] hidden sm:block">Reservas & Membresías Preferenciales</p>
+                <p class="text-[11px] text-[#C0C0C8] hidden sm:block">Club Cósmicos Barber Studio</p>
               </div>
             </div>
 
@@ -1093,19 +1099,23 @@
 
         // Encabezado
         html += `
-          <div class="mb-7 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
-            <div>
-              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] text-xs font-semibold mb-2.5">
-                <span>✦ Disponibilidad en tiempo real</span>
+          <div class="mb-7 flex flex-col md:flex-row md:items-center justify-between gap-5 border-b border-white/10 pb-6">
+            <div class="flex items-center gap-4 sm:gap-5">
+              <img src="${BRAND_LOGO_SRC}" alt="Club Cósmicos Barber Studio"
+                class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-[#D4AF37]/60 shadow-2xl shadow-[#D4AF37]/20 shrink-0" />
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] text-xs font-semibold mb-2">
+                  <span>✦ Club Cósmicos Barber Studio</span>
+                </div>
+                <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  Agenda tu sesión en <span class="text-[#D4AF37]">AgendaTÉ</span>
+                </h1>
+                <p class="text-xs sm:text-base text-[#C0C0C8] mt-1.5 max-w-2xl">
+                  Elige tu servicio o membresía VIP con 10% de descuento, selecciona tu horario y confirma directo por WhatsApp.
+                </p>
               </div>
-              <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                Agenda tu sesión en <span class="text-[#D4AF37]">AgendaTÉ</span>
-              </h1>
-              <p class="text-xs sm:text-base text-[#C0C0C8] mt-1.5 max-w-2xl">
-                Elige tu servicio o membresía VIP con 10% de descuento, selecciona tu horario y confirma directo por WhatsApp.
-              </p>
             </div>
-            <div class="text-xs text-[#C0C0C8] bg-[#12121B] px-3.5 py-2.5 rounded-xl border border-white/10 self-start md:self-auto space-y-0.5">
+            <div class="text-xs text-[#C0C0C8] bg-[#12121B] px-3.5 py-2.5 rounded-xl border border-white/10 self-start md:self-auto space-y-0.5 shrink-0">
               <div>⏰ Lun–Sáb: <strong class="text-white">9:00 AM – 9:00 PM</strong></div>
               <div>🗓️ Domingos: <strong class="text-[#D4AF37]">9:00 AM – 7:00 PM</strong></div>
             </div>
