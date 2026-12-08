@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgendaTÉ · Club Cósmicos Barber Studio</title>
+  <title>AcicalaTÉ · Agenda tu cita</title>
   <link rel="icon" type="image/jpeg" href="/agendate/logo-club-cosmicos.jpg" />
-  <meta property="og:title" content="AgendaTÉ · Club Cósmicos Barber Studio" />
-  <meta property="og:description" content="Agendamiento VIP, servicios, cervezas, mascarillas y membresías con 10% OFF." />
+  <meta property="og:title" content="AcicalaTÉ · Agenda tu cita" />
+  <meta property="og:description" content="Agenda tu cita en AcicalaTÉ · Club Cósmicos Barber Studio." />
   <meta property="og:image" content="https://clubcosmicos.vercel.app/agendate/logo-club-cosmicos.jpg" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS para generar Excel (.xlsx) real -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <!-- Fuente Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +22,7 @@
       -webkit-tap-highlight-color: transparent;
     }
     body {
-      background-color: #0A0A10;
+      background-color: #09090F;
       color: #F4F4F6;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       margin: 0;
@@ -31,7 +33,7 @@
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #0A0A10;
+      background: #09090F;
     }
     ::-webkit-scrollbar-thumb {
       background: #272736;
@@ -39,1226 +41,1446 @@
     }
   </style>
 </head>
-<body class="min-h-screen bg-[#0A0A10] text-[#F4F4F6] selection:bg-[#D4AF37] selection:text-[#0A0A10]">
+<body class="min-h-screen bg-[#09090F] text-[#F4F4F6] selection:bg-[#D4AF37] selection:text-[#09090F]">
   <div id="app"></div>
 
   <script>
-    // =========================================================================
-    // MOTOR NATIVO ULTRARRÁPIDO AGENDATÉ (0 DEPENDENCIAS PESADAS, 100% COMPATIBLE)
-    // =========================================================================
-    const STUDIO_WHATSAPP = '573136620720';
-    const BRAND_LOGO_SRC = window.location.protocol.startsWith('http')
-      ? '/agendate/logo-club-cosmicos.jpg'
-      : 'logo-club-cosmicos.jpg';
-    const WORK_START_MIN = 9 * 60;          // 9:00 AM
-    const WORK_END_WEEKDAY_MIN = 21 * 60;   // 9:00 PM (Lun - Sáb)
-    const WORK_END_SUNDAY_MIN = 19 * 60;    // 7:00 PM (Domingos)
-    const SLOT_STEP_MIN = 30;
+    (() => {
+      'use strict';
 
-    function isSundayDate(isoDate) {
-      if (!isoDate) return false;
-      const [y, m, d] = isoDate.split('-').map(Number);
-      return new Date(y, m - 1, d).getDay() === 0;
-    }
+      // =======================================================================
+      // CONFIGURACIÓN Y SEGURIDAD ACICALATÉ
+      // =======================================================================
+      const STUDIO_WHATSAPP = '573136620720';
+      const BRAND_LOGO_SRC = window.location.protocol.startsWith('http')
+        ? '/agendate/logo-club-cosmicos.jpg'
+        : 'logo-club-cosmicos.jpg';
 
-    function getWorkEndMin(isoDate) {
-      return isSundayDate(isoDate) ? WORK_END_SUNDAY_MIN : WORK_END_WEEKDAY_MIN;
-    }
+      const WORK_START_MIN = 9 * 60;          // 9:00 AM
+      const WORK_END_WEEKDAY_MIN = 21 * 60;   // 9:00 PM (Lun - Sáb)
+      const WORK_END_SUNDAY_MIN = 19 * 60;    // 7:00 PM (Domingos)
+      const SLOT_STEP_MIN = 30;
 
-    const EXTRA_ADDONS = [
-      {
-        id: 'ext-club-colombia',
-        category: 'beer',
-        icon: '🍺',
-        name: 'Cerveza Club Colombia',
-        description: 'Bien fría durante tu sesión',
-        price: 4000,
-        tag: 'Cerveza'
-      },
-      {
-        id: 'ext-aguila-negra',
-        category: 'beer',
-        icon: '🍺',
-        name: 'Cerveza Águila Negra',
-        description: 'Bien fría durante tu sesión',
-        price: 4000,
-        tag: 'Cerveza'
-      },
-      {
-        id: 'ext-coronita',
-        category: 'beer',
-        icon: '🍺',
-        name: 'Cerveza Coronita',
-        description: 'Importada bien fría',
-        price: 5000,
-        tag: 'Cerveza'
-      },
-      {
-        id: 'ext-mask-premium',
-        category: 'mask',
-        icon: '🖤',
-        name: 'Mascarilla Negra Premium',
-        description: 'Limpieza profunda de poros y puntos negros',
-        price: 7000,
-        tag: 'Facial Premium'
-      },
-      {
-        id: 'ext-mask-vip',
-        category: 'mask',
-        icon: '✨',
-        name: 'Mascarilla Negra VIP',
-        description: 'Limpieza profunda + vaporizador, exfoliación e hidratación',
-        price: 10000,
-        tag: 'Facial VIP'
+      const STORAGE_KEYS = {
+        services: 'acicalate_services_v5',
+        appointments: 'acicalate_appointments_v5',
+        blocks: 'acicalate_blocks_v5',
+        pinHash: 'acicalate_admin_pin_hash_v2',
+        pinLock: 'acicalate_admin_lock_v2',
+        session: 'acicalate_admin_session_v2',
+        webhook: 'acicalate_excel_webhook_v1'
+      };
+
+      const PIN_SALT = 'acicalate_club_cosmicos_2026_salt_v2';
+      const DEFAULT_PIN_HASH = '8afe1c09de5ea79f0dcd014b7fd28819a63c1e5496d6364744508c49ef6f5b0e';
+      const MAX_FAILED_ATTEMPTS = 5;
+      const BASE_LOCKOUT_MS = 60 * 1000;
+      const ADMIN_SESSION_TIMEOUT_MS = 15 * 60 * 1000;
+      const LOCAL_EXCEL_BRIDGE = 'http://127.0.0.1:3845';
+      const EXCEL_FILENAME = 'Reservas_AcicalaTE.xlsx';
+
+      // SHA-256 puro en JS (compatible con https:// y file://)
+      function sha256Hex(asciiInput) {
+        const bytes = new TextEncoder().encode(String(asciiInput));
+        const words = [];
+        for (let i = 0; i < bytes.length; i++) {
+          words[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
+        }
+        const bitLen = bytes.length * 8;
+        words[bitLen >> 5] |= 0x80 << (24 - (bitLen % 32));
+        words[(((bitLen + 64) >> 9) << 4) + 15] = bitLen;
+
+        const K = [
+          0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+          0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+          0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+          0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+          0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+          0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+          0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+          0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ];
+        const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+        const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+        const W = new Array(64);
+
+        for (let i = 0; i < words.length; i += 16) {
+          for (let t = 0; t < 16; t++) W[t] = words[i + t] | 0;
+          for (let t = 16; t < 64; t++) {
+            const s0 = rotr(7, W[t - 15]) ^ rotr(18, W[t - 15]) ^ (W[t - 15] >>> 3);
+            const s1 = rotr(17, W[t - 2]) ^ rotr(19, W[t - 2]) ^ (W[t - 2] >>> 10);
+            W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
+          }
+          let [a, b, c, d, e, f, g, h] = H;
+          for (let t = 0; t < 64; t++) {
+            const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+            const ch = (e & f) ^ (~e & g);
+            const temp1 = (h + S1 + ch + K[t] + W[t]) | 0;
+            const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+            const maj = (a & b) ^ (a & c) ^ (b & c);
+            const temp2 = (S0 + maj) | 0;
+            h = g; g = f; f = e; e = (d + temp1) | 0;
+            d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+          }
+          H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+          H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+        }
+        return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
       }
-    ];
 
-    const HAIR_FADES = [
-      { id: 'fade-low', name: 'Low Fade (Desvanecido Bajo)', desc: 'Degradado sutil cerca de oreja y nuca' },
-      { id: 'fade-mid', name: 'Mid Fade (Desvanecido Medio)', desc: 'Equilibrado a altura media' },
-      { id: 'fade-high', name: 'High Fade (Desvanecido Alto)', desc: 'Contraste alto y limpio' },
-      { id: 'fade-taper', name: 'Taper Fade (Clásico)', desc: 'Desvanecido en patillas y nuca' },
-      { id: 'fade-skin', name: 'Skin / Razor Fade (A Cuchilla)', desc: 'Desde cero al ras con navaja' },
-      { id: 'fade-drop', name: 'Drop Fade (Caída Curva)', desc: 'Curva anatómica detrás de la oreja' },
-      { id: 'fade-burst', name: 'Burst Fade / Mullet / Mohawk', desc: 'Arco semicircular en laterales' },
-      { id: 'fade-classic', name: 'Degradado Clásico a Tijera', desc: 'Acabado natural tradicional' }
-    ];
-
-    const BEARD_FADES = [
-      { id: 'beard-fade', name: 'Desvanecido en Patillas (Beard Fade)', desc: 'Transición suave del corte a la barba' },
-      { id: 'beard-razor', name: 'Barba Perfilada a Navaja', desc: 'Contornos nítidos en pómulos y cuello' },
-      { id: 'beard-shadow', name: 'Barba Sombreada (Shadow)', desc: 'Rebaje uniforme con degradado sutil' },
-      { id: 'beard-sculpted', name: 'Barba Larga / Esculpida', desc: 'Volumen estructurado e hidratación' },
-      { id: 'beard-goatee', name: 'Candado / Diseño Personalizado', desc: 'Definición precisa en bigote y mentón' }
-    ];
-
-    const INITIAL_SERVICES = [
-      {
-        id: 'srv-1',
-        type: 'service',
-        name: 'Corte Básico',
-        description: 'Asesoría de imagen, corte de precisión, lavado revitalizante y peinado profesional.',
-        duration: 45,
-        price: 28000,
-        tag: 'Clásico'
-      },
-      {
-        id: 'srv-2',
-        type: 'service',
-        name: 'Corte + 1 Cerveza',
-        description: 'Corte Básico completo acompañado de 1 cerveza bien fría de cortesía durante tu sesión.',
-        duration: 45,
-        price: 30000,
-        tag: 'Con Bebida'
-      },
-      {
-        id: 'srv-3',
-        type: 'service',
-        name: 'Corte con Barba',
-        description: 'Corte completo más ritual de barba con toalla caliente, vapor y perfilado a navaja.',
-        duration: 60,
-        price: 40000,
-        tag: 'Más Popular'
-      },
-      {
-        id: 'srv-4',
-        type: 'service',
-        name: 'Barba',
-        description: 'Diseño, rebaje, hidratación con aceites esenciales y perfilado preciso a navaja.',
-        duration: 30,
-        price: 20000,
-        tag: 'Barba'
-      },
-      {
-        id: 'srv-5',
-        type: 'service',
-        name: 'Marcada Completa (Corte + Barba)',
-        description: 'Definición limpia de contornos, patillas, nuca y línea de barba sin rebaje general.',
-        duration: 30,
-        price: 20000,
-        tag: 'Contornos'
-      },
-      {
-        id: 'srv-6',
-        type: 'service',
-        name: 'Marcada de Corte',
-        description: 'Perfilado rápido de contornos, cerquillo, patillas y limpieza de nuca.',
-        duration: 20,
-        price: 12000,
-        tag: 'Express'
-      },
-      {
-        id: 'srv-7',
-        type: 'service',
-        name: 'Marcada de Barba',
-        description: 'Delineado y limpieza de contornos de barba y bigote con navaja.',
-        duration: 20,
-        price: 12000,
-        tag: 'Express'
-      },
-      {
-        id: 'srv-8',
-        type: 'service',
-        name: 'Cejas',
-        description: 'Perfilado y limpieza simétrica respetando la estructura natural del rostro.',
-        duration: 15,
-        price: 8000,
-        tag: 'Detalle'
-      },
-      // MEMBRESÍAS CORTE BÁSICO (10% OFF SOBRE $28.000 c/u)
-      {
-        id: 'mem-2',
-        type: 'membership',
-        membershipGroup: 'corte',
-        cutsCount: 2,
-        name: 'Membresía 2 Cortes / mes',
-        description: '2 Cortes Básicos al mes + Atención preferencial y prioridad en agenda.',
-        duration: 45,
-        regularPrice: 56000,
-        price: 50400,
-        discountPercent: 10,
-        tag: '10% OFF · Preferencial'
-      },
-      {
-        id: 'mem-3',
-        type: 'membership',
-        membershipGroup: 'corte',
-        cutsCount: 3,
-        name: 'Membresía 3 Cortes / mes',
-        description: '3 Cortes Básicos al mes + Atención preferencial y prioridad en agenda.',
-        duration: 45,
-        regularPrice: 84000,
-        price: 75600,
-        discountPercent: 10,
-        tag: '10% OFF · Preferencial'
-      },
-      {
-        id: 'mem-4',
-        type: 'membership',
-        membershipGroup: 'corte',
-        cutsCount: 4,
-        name: 'Membresía 4 Cortes / mes',
-        description: '4 Cortes Básicos al mes + Atención preferencial, prioridad en agenda y bebida de cortesía.',
-        duration: 45,
-        regularPrice: 112000,
-        price: 100800,
-        discountPercent: 10,
-        tag: '10% OFF · Preferencial +'
-      },
-      {
-        id: 'mem-5',
-        type: 'membership',
-        membershipGroup: 'corte',
-        cutsCount: 5,
-        name: 'Membresía 5 Cortes / mes',
-        description: '5 Cortes Básicos al mes + Atención preferencial VIP, máxima prioridad en agenda y bebida de cortesía.',
-        duration: 45,
-        regularPrice: 140000,
-        price: 126000,
-        discountPercent: 10,
-        tag: '10% OFF · VIP Máxima'
-      },
-      // MEMBRESÍAS CORTE CON BARBA (10% OFF SOBRE $40.000 c/u)
-      {
-        id: 'mem-cb-2',
-        type: 'membership',
-        membershipGroup: 'corte-barba',
-        cutsCount: 2,
-        name: 'Membresía 2 Cortes + Barba / mes',
-        description: '2 sesiones de Corte con Barba al mes + Atención preferencial y prioridad en agenda.',
-        duration: 60,
-        regularPrice: 80000,
-        price: 72000,
-        discountPercent: 10,
-        tag: '10% OFF · Corte + Barba'
-      },
-      {
-        id: 'mem-cb-3',
-        type: 'membership',
-        membershipGroup: 'corte-barba',
-        cutsCount: 3,
-        name: 'Membresía 3 Cortes + Barba / mes',
-        description: '3 sesiones de Corte con Barba al mes + Atención preferencial y prioridad en agenda.',
-        duration: 60,
-        regularPrice: 120000,
-        price: 108000,
-        discountPercent: 10,
-        tag: '10% OFF · Corte + Barba'
-      },
-      {
-        id: 'mem-cb-4',
-        type: 'membership',
-        membershipGroup: 'corte-barba',
-        cutsCount: 4,
-        name: 'Membresía 4 Cortes + Barba / mes',
-        description: '4 sesiones de Corte con Barba al mes + Atención preferencial, prioridad en agenda y bebida de cortesía.',
-        duration: 60,
-        regularPrice: 160000,
-        price: 144000,
-        discountPercent: 10,
-        tag: '10% OFF · Corte + Barba +'
-      },
-      {
-        id: 'mem-cb-5',
-        type: 'membership',
-        membershipGroup: 'corte-barba',
-        cutsCount: 5,
-        name: 'Membresía 5 Cortes + Barba / mes',
-        description: '5 sesiones de Corte con Barba al mes + Atención preferencial VIP, máxima prioridad y bebida de cortesía.',
-        duration: 60,
-        regularPrice: 200000,
-        price: 180000,
-        discountPercent: 10,
-        tag: '10% OFF · VIP Corte + Barba'
+      function hashPin(pin) {
+        return sha256Hex(`${PIN_SALT}:${String(pin || '').trim()}`);
       }
-    ];
 
-    // --- UTILIDADES ---
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function formatCOP(amount) {
-      const num = Math.round(Number(amount) || 0);
-      return '$' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    }
-
-    function formatPhoneForWa(phone) {
-      const clean = String(phone || '').replace(/\D/g, '');
-      if (!clean) return '';
-      if (clean.startsWith('57') && clean.length >= 12) return clean;
-      if (clean.length === 10 && clean.startsWith('3')) return '57' + clean;
-      return clean;
-    }
-
-    function encodeBookingPayload(apt) {
-      try {
-        const json = JSON.stringify(apt);
-        return btoa(encodeURIComponent(json));
-      } catch {
-        return '';
+      function getStoredPinHash() {
+        const existing = localStorage.getItem(STORAGE_KEYS.pinHash);
+        if (existing && /^[a-f0-9]{64}$/i.test(existing)) return existing;
+        // Migrar PIN antiguo si existía sin exponerlo
+        const legacyPin = localStorage.getItem('agendate_admin_pin');
+        if (legacyPin && legacyPin.trim().length >= 4) {
+          const migrated = hashPin(legacyPin);
+          localStorage.setItem(STORAGE_KEYS.pinHash, migrated);
+          localStorage.removeItem('agendate_admin_pin');
+          return migrated;
+        }
+        return DEFAULT_PIN_HASH;
       }
-    }
 
-    function copyTextToClipboard(text, successMsg, failMsg) {
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(
-          () => notify(successMsg),
-          () => fallbackCopyText(text, successMsg, failMsg)
-        );
-        return;
+      // =======================================================================
+      // CATÁLOGO LIMPIO (SIN DESCRIPCIONES NI TIPOS DE CORTE)
+      // =======================================================================
+      const INITIAL_SERVICES = [
+        { id: 'srv-corte-cerveza', type: 'service', name: 'Corte con Cerveza', duration: 45, price: 30000 },
+        { id: 'srv-corte', type: 'service', name: 'Corte', duration: 45, price: 28000 },
+        { id: 'srv-barba', type: 'service', name: 'Barba', duration: 30, price: 20000 },
+        { id: 'srv-corte-barba', type: 'service', name: 'Corte con Barba', duration: 60, price: 40000 },
+        { id: 'srv-cejas', type: 'service', name: 'Cejas', duration: 15, price: 8000 },
+        { id: 'srv-mascarilla', type: 'service', name: 'Mascarilla', duration: 15, price: 10000 },
+
+        // MEMBRESÍAS SOLO CORTE (10% OFF)
+        { id: 'mem-2', type: 'membership', membershipGroup: 'corte', name: 'Membresía 2 Cortes / mes', duration: 45, regularPrice: 56000, price: 50400 },
+        { id: 'mem-3', type: 'membership', membershipGroup: 'corte', name: 'Membresía 3 Cortes / mes', duration: 45, regularPrice: 84000, price: 75600 },
+        { id: 'mem-4', type: 'membership', membershipGroup: 'corte', name: 'Membresía 4 Cortes / mes', duration: 45, regularPrice: 112000, price: 100800 },
+        { id: 'mem-5', type: 'membership', membershipGroup: 'corte', name: 'Membresía 5 Cortes / mes', duration: 45, regularPrice: 140000, price: 126000 },
+
+        // MEMBRESÍAS CORTE CON BARBA (10% OFF)
+        { id: 'mem-cb-2', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 2 Cortes + Barba / mes', duration: 60, regularPrice: 80000, price: 72000 },
+        { id: 'mem-cb-3', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 3 Cortes + Barba / mes', duration: 60, regularPrice: 120000, price: 108000 },
+        { id: 'mem-cb-4', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 4 Cortes + Barba / mes', duration: 60, regularPrice: 160000, price: 144000 },
+        { id: 'mem-cb-5', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 5 Cortes + Barba / mes', duration: 60, regularPrice: 200000, price: 180000 }
+      ];
+
+      // --- UTILIDADES ---
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
       }
-      fallbackCopyText(text, successMsg, failMsg);
-    }
 
-    function fallbackCopyText(text, successMsg, failMsg) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        notify(successMsg);
-      } catch {
-        notify(failMsg);
+      function formatCOP(amount) {
+        const num = Math.round(Number(amount) || 0);
+        return '$' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
       }
-      document.body.removeChild(ta);
-    }
 
-    function getTodayStr() {
-      const now = new Date();
-      const offset = now.getTimezoneOffset();
-      return new Date(now.getTime() - offset * 60000).toISOString().split('T')[0];
-    }
+      function formatPhoneForWa(phone) {
+        const clean = String(phone || '').replace(/\D/g, '');
+        if (!clean) return '';
+        if (clean.startsWith('57') && clean.length >= 12) return clean;
+        if (clean.length === 10 && clean.startsWith('3')) return '57' + clean;
+        return clean;
+      }
 
-    function getNext14Days() {
-      const days = [];
-      const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-      const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-      for (let i = 0; i < 14; i++) {
-        const d = new Date();
-        d.setDate(d.getDate() + i);
-        const offset = d.getTimezoneOffset();
-        const local = new Date(d.getTime() - offset * 60000);
-        const iso = local.toISOString().split('T')[0];
-        days.push({
-          iso,
-          dayName: i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : dayNames[d.getDay()],
-          dayNumber: d.getDate(),
-          monthName: monthNames[d.getMonth()]
+      function encodeBookingPayload(apt) {
+        try {
+          return btoa(encodeURIComponent(JSON.stringify(apt)));
+        } catch {
+          return '';
+        }
+      }
+
+      function isSundayDate(isoDate) {
+        if (!isoDate) return false;
+        const [y, m, d] = isoDate.split('-').map(Number);
+        return new Date(y, m - 1, d).getDay() === 0;
+      }
+
+      function getWorkEndMin(isoDate) {
+        return isSundayDate(isoDate) ? WORK_END_SUNDAY_MIN : WORK_END_WEEKDAY_MIN;
+      }
+
+      function getTodayStr() {
+        const now = new Date();
+        const offset = now.getTimezoneOffset();
+        return new Date(now.getTime() - offset * 60000).toISOString().split('T')[0];
+      }
+
+      function getNext14Days() {
+        const days = [];
+        const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+        for (let i = 0; i < 14; i++) {
+          const d = new Date();
+          d.setDate(d.getDate() + i);
+          const offset = d.getTimezoneOffset();
+          const local = new Date(d.getTime() - offset * 60000);
+          const iso = local.toISOString().split('T')[0];
+          days.push({
+            iso,
+            dayName: i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : dayNames[d.getDay()],
+            dayNumber: d.getDate(),
+            monthName: monthNames[d.getMonth()]
+          });
+        }
+        return days;
+      }
+
+      function formatDateSpanish(isoDate) {
+        if (!isoDate) return '';
+        const [y, m, d] = isoDate.split('-').map(Number);
+        const dateObj = new Date(y, m - 1, d);
+        const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+        const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        return `${dayNames[dateObj.getDay()]} ${d} de ${monthNames[m - 1]}`;
+      }
+
+      function minutesToTime(totalMinutes) {
+        const h = Math.floor(totalMinutes / 60);
+        const m = totalMinutes % 60;
+        const period = h >= 12 ? 'PM' : 'AM';
+        const displayH = h % 12 === 0 ? 12 : h % 12;
+        const displayM = m < 10 ? `0${m}` : m;
+        return `${displayH}:${displayM} ${period}`;
+      }
+
+      function loadStorage(key, fallback, legacyKey) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) return JSON.parse(raw);
+          if (legacyKey) {
+            const legacyRaw = localStorage.getItem(legacyKey);
+            if (legacyRaw) {
+              const parsed = JSON.parse(legacyRaw);
+              localStorage.setItem(key, JSON.stringify(parsed));
+              return parsed;
+            }
+          }
+          return fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function saveStorage(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch {}
+      }
+
+      function copyTextToClipboard(text, successMsg, failMsg) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(
+            () => notify(successMsg),
+            () => fallbackCopyText(text, successMsg, failMsg)
+          );
+          return;
+        }
+        fallbackCopyText(text, successMsg, failMsg);
+      }
+
+      function fallbackCopyText(text, successMsg, failMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          notify(successMsg);
+        } catch {
+          notify(failMsg);
+        }
+        document.body.removeChild(ta);
+      }
+
+      // =======================================================================
+      // EXCEL AUTOMÁTICO (SheetJS + File System Access API + Bridge Local)
+      // =======================================================================
+      const HANDLE_DB = 'acicalate_excel_db';
+      const HANDLE_STORE = 'handles';
+      const HANDLE_KEY = 'desktop_excel';
+
+      function openHandleDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+          const req = indexedDB.open(HANDLE_DB, 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains(HANDLE_STORE)) {
+              req.result.createObjectStore(HANDLE_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
         });
       }
-      return days;
-    }
 
-    function formatDateSpanish(isoDate) {
-      if (!isoDate) return '';
-      const [y, m, d] = isoDate.split('-').map(Number);
-      const dateObj = new Date(y, m - 1, d);
-      const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-      const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-      return `${dayNames[dateObj.getDay()]} ${d} de ${monthNames[m - 1]}`;
-    }
-
-    function minutesToTime(totalMinutes) {
-      const h = Math.floor(totalMinutes / 60);
-      const m = totalMinutes % 60;
-      const period = h >= 12 ? 'PM' : 'AM';
-      const displayH = h % 12 === 0 ? 12 : h % 12;
-      const displayM = m < 10 ? `0${m}` : m;
-      return `${displayH}:${displayM} ${period}`;
-    }
-
-    function loadStorage(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch {
-        return fallback;
+      async function saveDesktopHandle(handle) {
+        const db = await openHandleDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(HANDLE_STORE, 'readwrite');
+          tx.objectStore(HANDLE_STORE).put(handle, HANDLE_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
       }
-    }
 
-    function saveStorage(key, val) {
-      try {
-        localStorage.setItem(key, JSON.stringify(val));
-      } catch {}
-    }
+      async function loadDesktopHandle() {
+        try {
+          const db = await openHandleDB();
+          return await new Promise((resolve) => {
+            const tx = db.transaction(HANDLE_STORE, 'readonly');
+            const req = tx.objectStore(HANDLE_STORE).get(HANDLE_KEY);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          });
+        } catch {
+          return null;
+        }
+      }
 
-    // --- ESTADO GLOBAL DE LA APP ---
-    const state = {
-      activeView: 'client', // 'client' | 'admin'
-      isAdminUnlocked: false,
-      showPinModal: false,
-      pinError: '',
-      adminPin: localStorage.getItem('agendate_admin_pin') || '2026',
-      adminTab: 'agenda', // 'agenda' | 'blocks' | 'services' | 'crm'
+      async function clearDesktopHandle() {
+        try {
+          const db = await openHandleDB();
+          const tx = db.transaction(HANDLE_STORE, 'readwrite');
+          tx.objectStore(HANDLE_STORE).delete(HANDLE_KEY);
+        } catch {}
+      }
 
-      services: loadStorage('agendate_services_v4', INITIAL_SERVICES),
-      appointments: loadStorage('agendate_appointments_v4', []),
-      blocks: loadStorage('agendate_blocks_v4', []),
+      function buildExcelRows(appointments) {
+        return appointments
+          .slice()
+          .sort((a, b) => (a.date !== b.date ? b.date.localeCompare(a.date) : b.startMinutes - a.startMinutes))
+          .map(a => ({
+            'Código': a.code || '',
+            'Fecha': a.date || '',
+            'Hora': minutesToTime(a.startMinutes || 0),
+            'Cliente': a.clientName || '',
+            'WhatsApp': a.clientPhone || '',
+            'Tipo': a.bookingType === 'membership' ? 'Membresía' : 'Servicio',
+            'Servicios / Membresía': a.serviceName || '',
+            'Detallanos lo que quieres': a.clientNotes || '',
+            'Duración (min)': Number(a.duration) || 0,
+            'Total (COP)': Number(a.price) || 0,
+            'Estado': a.status || 'Pendiente',
+            'Método de Pago': a.paymentMethod || '',
+            'Fecha Registro': a.createdAt ? new Date(a.createdAt).toLocaleString('es-CO') : ''
+          }));
+      }
 
-      catalogCategory: 'service', // 'service' | 'membership'
-      membershipSubFilter: 'all', // 'all' | 'corte' | 'corte-barba'
-      selectedServiceId: INITIAL_SERVICES[0].id,
-      selectedExtras: {}, // { [extraId]: quantity }
-      selectedHairFade: '',
-      selectedBeardFade: '',
-      selectedDate: getTodayStr(),
-      selectedStartMin: null,
-      clientName: '',
-      clientPhone: '',
-      bookingStep: 1, // 1 | 3
-      confirmedBooking: null,
-      bookingError: '',
+      function buildXlsxArrayBuffer(appointments) {
+        if (typeof window.XLSX === 'undefined') return null;
+        const rows = buildExcelRows(appointments);
+        const ws = window.XLSX.utils.json_to_sheet(rows.length ? rows : [{
+          'Código': '', 'Fecha': '', 'Hora': '', 'Cliente': '', 'WhatsApp': '',
+          'Tipo': '', 'Servicios / Membresía': '', 'Detallanos lo que quieres': '',
+          'Duración (min)': '', 'Total (COP)': '', 'Estado': '', 'Método de Pago': '', 'Fecha Registro': ''
+        }]);
+        ws['!cols'] = [
+          { wch: 11 }, { wch: 12 }, { wch: 11 }, { wch: 22 }, { wch: 15 },
+          { wch: 12 }, { wch: 36 }, { wch: 38 }, { wch: 14 }, { wch: 14 },
+          { wch: 13 }, { wch: 18 }, { wch: 20 }
+        ];
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'Reservas');
+        return window.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      }
 
-      adminDateFilter: getTodayStr(),
-      paymentModalAptId: null,
-      selectedPaymentMethod: 'Efectivo',
-      showChangePinModal: false,
+      function downloadExcelWorkbook(appointments) {
+        if (typeof window.XLSX !== 'undefined') {
+          const buf = buildXlsxArrayBuffer(appointments);
+          const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = EXCEL_FILENAME;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          notify(`Excel descargado (${EXCEL_FILENAME})`);
+          return;
+        }
+        // Fallback CSV UTF-8 BOM si no hay internet para SheetJS
+        const rows = buildExcelRows(appointments);
+        const headers = Object.keys(rows[0] || { 'Código': '', 'Fecha': '', 'Hora': '', 'Cliente': '', 'WhatsApp': '', 'Tipo': '', 'Servicios / Membresía': '', 'Detallanos lo que quieres': '', 'Duración (min)': '', 'Total (COP)': '', 'Estado': '', 'Método de Pago': '', 'Fecha Registro': '' });
+        const csvLines = [headers.join(';')].concat(
+          rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(';'))
+        );
+        const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Reservas_AcicalaTE.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        notify('Archivo CSV descargado');
+      }
 
-      blockDate: getTodayStr(),
-      blockFullDay: false,
-      blockStartHour: 13 * 60,
-      blockEndHour: 14 * 60,
-      blockReason: 'Hora de almuerzo',
+      async function writeToLinkedDesktopExcel(appointments, requestPermissionIfNeeded) {
+        const handle = state.desktopExcelHandle;
+        if (!handle) return false;
+        try {
+          let perm = await handle.queryPermission({ mode: 'readwrite' });
+          if (perm !== 'granted' && requestPermissionIfNeeded) {
+            perm = await handle.requestPermission({ mode: 'readwrite' });
+          }
+          if (perm !== 'granted') return false;
+          const buf = buildXlsxArrayBuffer(appointments);
+          if (!buf) return false;
+          const writable = await handle.createWritable();
+          await writable.write(buf);
+          await writable.close();
+          state.lastExcelSyncAt = Date.now();
+          return true;
+        } catch {
+          return false;
+        }
+      }
 
-      editingServiceId: null,
-      srvFormType: 'service',
-      srvFormName: '',
-      srvFormDesc: '',
-      srvFormDuration: 45,
-      srvFormRegularPrice: 56000,
-      srvFormPrice: 28000,
-      srvFormTag: 'Clásico',
+      async function syncWithLocalBridge(appointments) {
+        try {
+          const res = await fetch(`${LOCAL_EXCEL_BRIDGE}/sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ appointments })
+          });
+          if (res.ok) {
+            state.bridgeOnline = true;
+            state.lastExcelSyncAt = Date.now();
+            return true;
+          }
+        } catch {
+          state.bridgeOnline = false;
+        }
+        return false;
+      }
 
-      crmSearch: '',
-      toastMsg: ''
-    };
+      async function checkLocalBridgeHealth() {
+        try {
+          const res = await fetch(`${LOCAL_EXCEL_BRIDGE}/health`);
+          state.bridgeOnline = res.ok;
+        } catch {
+          state.bridgeOnline = false;
+        }
+        if (state.activeView === 'admin' && state.adminTab === 'excel') render();
+      }
 
-    // Si el link tiene ?cita=..., importar automáticamente al panel Admin al abrirlo
-    (function checkUrlSharedBooking() {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const encoded = params.get('cita');
-        if (encoded) {
+      async function syncWithWebhook(apt) {
+        const url = (state.excelWebhookUrl || '').trim();
+        if (!url || !/^https?:\/\//i.test(url)) return false;
+        try {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(apt)
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      async function autoSyncExcel(appointments, singleApt) {
+        const tasks = [
+          writeToLinkedDesktopExcel(appointments, false),
+          syncWithLocalBridge(appointments)
+        ];
+        if (singleApt) tasks.push(syncWithWebhook(singleApt));
+        await Promise.allSettled(tasks);
+      }
+
+      // =======================================================================
+      // ESTADO GLOBAL ENCAPSULADO
+      // =======================================================================
+      function isAdminSessionValid() {
+        try {
+          const raw = sessionStorage.getItem(STORAGE_KEYS.session);
+          if (!raw) return false;
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.unlocked || !parsed.lastActivity) return false;
+          if (Date.now() - parsed.lastActivity > ADMIN_SESSION_TIMEOUT_MS) {
+            sessionStorage.removeItem(STORAGE_KEYS.session);
+            return false;
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function touchAdminSession() {
+        if (!state.isAdminUnlocked) return;
+        try {
+          sessionStorage.setItem(STORAGE_KEYS.session, JSON.stringify({
+            unlocked: true,
+            lastActivity: Date.now()
+          }));
+        } catch {}
+      }
+
+      function getLockState() {
+        return loadStorage(STORAGE_KEYS.pinLock, { attempts: 0, lockUntil: 0, lockLevel: 0 });
+      }
+
+      function saveLockState(lockObj) {
+        saveStorage(STORAGE_KEYS.pinLock, lockObj);
+      }
+
+      const state = {
+        activeView: 'client', // 'client' | 'admin'
+        isAdminUnlocked: isAdminSessionValid(),
+        showPinModal: false,
+        pinError: '',
+        adminTab: 'agenda', // 'agenda' | 'blocks' | 'services' | 'crm' | 'excel'
+
+        services: loadStorage(STORAGE_KEYS.services, INITIAL_SERVICES),
+        appointments: loadStorage(STORAGE_KEYS.appointments, [], 'agendate_appointments_v4'),
+        blocks: loadStorage(STORAGE_KEYS.blocks, [], 'agendate_blocks_v4'),
+
+        catalogCategory: 'service', // 'service' | 'membership'
+        membershipSubFilter: 'all', // 'all' | 'corte' | 'corte-barba'
+        selectedItemIds: ['srv-corte'],
+        selectedDate: getTodayStr(),
+        selectedStartMin: null,
+        clientName: '',
+        clientPhone: '',
+        clientNotes: '',
+        bookingStep: 1, // 1 | 3
+        confirmedBooking: null,
+        bookingError: '',
+
+        adminDateFilter: getTodayStr(),
+        paymentModalAptId: null,
+        selectedPaymentMethod: 'Efectivo',
+        showChangePinModal: false,
+        changePinError: '',
+
+        blockDate: getTodayStr(),
+        blockFullDay: false,
+        blockStartHour: 13 * 60,
+        blockEndHour: 14 * 60,
+        blockReason: 'Hora de almuerzo',
+
+        editingServiceId: null,
+        srvFormType: 'service',
+        srvFormName: '',
+        srvFormDuration: 45,
+        srvFormRegularPrice: 56000,
+        srvFormPrice: 28000,
+
+        crmSearch: '',
+        toastMsg: '',
+
+        desktopExcelHandle: null,
+        bridgeOnline: false,
+        lastExcelSyncAt: null,
+        excelWebhookUrl: localStorage.getItem(STORAGE_KEYS.webhook) || ''
+      };
+
+      // Asegurar que la selección inicial exista
+      if (!state.selectedItemIds.some(id => state.services.some(s => s.id === id)) && state.services.length > 0) {
+        state.selectedItemIds = [state.services[0].id];
+      }
+
+      // Cargar handle de Excel de escritorio si existe
+      loadDesktopHandle().then(h => {
+        if (h) {
+          state.desktopExcelHandle = h;
+          if (state.activeView === 'admin') render();
+        }
+      });
+
+      // Importar cita desde ?cita=... con validación estricta
+      (function checkUrlSharedBooking() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const encoded = params.get('cita');
+          if (!encoded) return;
           const decoded = JSON.parse(decodeURIComponent(atob(encoded)));
-          if (decoded && decoded.id) {
-            if (!state.appointments.some(a => a.id === decoded.id)) {
-              state.appointments.unshift(decoded);
-              saveStorage('agendate_appointments_v4', state.appointments);
+          if (
+            decoded &&
+            typeof decoded.id === 'string' &&
+            typeof decoded.date === 'string' &&
+            /^\d{4}-\d{2}-\d{2}$/.test(decoded.date) &&
+            Number.isFinite(Number(decoded.startMinutes)) &&
+            typeof decoded.clientName === 'string'
+          ) {
+            const safeApt = {
+              id: decoded.id.slice(0, 40),
+              code: String(decoded.code || `AC-${Math.floor(1000 + Math.random() * 9000)}`).slice(0, 16),
+              serviceIds: Array.isArray(decoded.serviceIds) ? decoded.serviceIds.slice(0, 20).map(String) : [],
+              serviceName: String(decoded.serviceName || 'Servicio').slice(0, 200),
+              bookingType: decoded.bookingType === 'membership' ? 'membership' : 'service',
+              duration: Math.min(480, Math.max(5, Number(decoded.duration) || 30)),
+              price: Math.max(0, Number(decoded.price) || 0),
+              regularPrice: decoded.regularPrice ? Math.max(0, Number(decoded.regularPrice)) : null,
+              date: decoded.date,
+              startMinutes: Math.min(1410, Math.max(0, Math.round(Number(decoded.startMinutes)))),
+              clientName: decoded.clientName.trim().slice(0, 80),
+              clientPhone: String(decoded.clientPhone || '').replace(/\D/g, '').slice(0, 20),
+              clientNotes: String(decoded.clientNotes || '').trim().slice(0, 500),
+              status: 'Pendiente',
+              paymentMethod: null,
+              createdAt: Number(decoded.createdAt) || Date.now()
+            };
+
+            if (!state.appointments.some(a => a.id === safeApt.id)) {
+              state.appointments.unshift(safeApt);
+              saveStorage(STORAGE_KEYS.appointments, state.appointments);
+              autoSyncExcel(state.appointments, safeApt);
             }
-            if (decoded.date) state.adminDateFilter = decoded.date;
-            state.toastMsg = `Reserva ${decoded.code || ''} sincronizada en agenda`;
+            state.adminDateFilter = safeApt.date;
+            state.toastMsg = `Reserva ${safeApt.code} sincronizada`;
           }
           if (window.history && window.history.replaceState) {
             window.history.replaceState({}, '', window.location.pathname);
           }
-        }
-      } catch (e) {}
-    })();
+        } catch {}
+      })();
 
-    let toastTimer = null;
-    function notify(msg) {
-      state.toastMsg = msg;
-      render();
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        state.toastMsg = '';
+      let toastTimer = null;
+      function notify(msg) {
+        state.toastMsg = msg;
         render();
-      }, 3500);
-    }
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          state.toastMsg = '';
+          render();
+        }, 3500);
+      }
 
-    function getSelectedService() {
-      return state.services.find(s => s.id === state.selectedServiceId) || state.services[0];
-    }
+      // Auto-bloqueo por inactividad en Admin
+      setInterval(() => {
+        if (state.isAdminUnlocked && !isAdminSessionValid()) {
+          state.isAdminUnlocked = false;
+          state.activeView = 'client';
+          notify('Sesión Admin cerrada por inactividad');
+        }
+        if (state.showPinModal) {
+          const lock = getLockState();
+          if (lock.lockUntil > Date.now()) {
+            render();
+          }
+        }
+      }, 1000);
 
-    function getSelectedExtrasList() {
-      const list = [];
-      EXTRA_ADDONS.forEach(ext => {
-        const qty = Number(state.selectedExtras[ext.id] || 0);
-        if (qty > 0) {
-          list.push({
-            id: ext.id,
-            icon: ext.icon,
-            name: ext.name,
-            qty,
-            unitPrice: ext.price,
-            subtotal: ext.price * qty
+      ['click', 'keydown'].forEach(evt => {
+        document.addEventListener(evt, () => {
+          if (state.isAdminUnlocked && state.activeView === 'admin') {
+            touchAdminSession();
+          }
+        }, { passive: true });
+      });
+
+      // --- LÓGICA DE SELECCIÓN SUMATORIA ---
+      function getSelectedItems() {
+        return state.selectedItemIds
+          .map(id => state.services.find(s => s.id === id))
+          .filter(Boolean);
+      }
+
+      function getSelectionSummary() {
+        const items = getSelectedItems();
+        const totalPrice = items.reduce((acc, item) => acc + (Number(item.price) || 0), 0);
+        const totalRegularPrice = items.reduce((acc, item) => acc + (Number(item.regularPrice || item.price) || 0), 0);
+        const totalDuration = items.reduce((acc, item) => acc + (Number(item.duration) || 30), 0);
+        const hasMembership = items.some(item => item.type === 'membership');
+        return {
+          items,
+          totalPrice,
+          totalRegularPrice: totalRegularPrice > totalPrice ? totalRegularPrice : null,
+          totalDuration,
+          hasMembership
+        };
+      }
+
+      function getAvailableSlots() {
+        const summary = getSelectionSummary();
+        const duration = Math.max(15, summary.totalDuration || 30);
+        const slots = [];
+        const todayStr = getTodayStr();
+        const now = new Date();
+        const currentMinutesNow = now.getHours() * 60 + now.getMinutes();
+        const dayWorkEndMin = getWorkEndMin(state.selectedDate);
+
+        const dayAppointments = state.appointments.filter(
+          a => a.date === state.selectedDate && a.status !== 'Cancelada'
+        );
+        const dayBlocks = state.blocks.filter(b => b.date === state.selectedDate);
+        if (dayBlocks.some(b => b.fullDay)) return [];
+
+        for (let start = WORK_START_MIN; start + duration <= dayWorkEndMin; start += SLOT_STEP_MIN) {
+          const end = start + duration;
+          if (state.selectedDate === todayStr && start <= currentMinutesNow + 15) continue;
+
+          const overlapsApt = dayAppointments.some(apt => {
+            const aptStart = apt.startMinutes;
+            const aptEnd = apt.startMinutes + apt.duration;
+            return start < aptEnd && end > aptStart;
+          });
+          if (overlapsApt) continue;
+
+          const overlapsBlock = dayBlocks.some(blk => start < blk.endMinutes && end > blk.startMinutes);
+          if (overlapsBlock) continue;
+
+          slots.push({
+            startMinutes: start,
+            endMinutes: end,
+            label: minutesToTime(start)
           });
         }
-      });
-      return list;
-    }
-
-    function getExtrasTotal() {
-      return getSelectedExtrasList().reduce((acc, item) => acc + item.subtotal, 0);
-    }
-
-    function getAvailableSlots() {
-      const srv = getSelectedService();
-      if (!srv) return [];
-      const duration = srv.duration;
-      const slots = [];
-      const todayStr = getTodayStr();
-      const now = new Date();
-      const currentMinutesNow = now.getHours() * 60 + now.getMinutes();
-      const dayWorkEndMin = getWorkEndMin(state.selectedDate);
-
-      const dayAppointments = state.appointments.filter(
-        a => a.date === state.selectedDate && a.status !== 'Cancelada'
-      );
-      const dayBlocks = state.blocks.filter(b => b.date === state.selectedDate);
-      if (dayBlocks.some(b => b.fullDay)) return [];
-
-      for (let start = WORK_START_MIN; start + duration <= dayWorkEndMin; start += SLOT_STEP_MIN) {
-        const end = start + duration;
-        if (state.selectedDate === todayStr && start <= currentMinutesNow + 15) continue;
-
-        const overlapsApt = dayAppointments.some(apt => {
-          const aptStart = apt.startMinutes;
-          const aptEnd = apt.startMinutes + apt.duration;
-          return start < aptEnd && end > aptStart;
-        });
-        if (overlapsApt) continue;
-
-        const overlapsBlock = dayBlocks.some(blk => start < blk.endMinutes && end > blk.startMinutes);
-        if (overlapsBlock) continue;
-
-        slots.push({
-          startMinutes: start,
-          endMinutes: end,
-          label: minutesToTime(start)
-        });
-      }
-      return slots;
-    }
-
-    function getBookingSyncUrl(apt) {
-      if (!window.location.protocol.startsWith('http')) return '';
-      const encoded = encodeBookingPayload(apt);
-      if (!encoded) return '';
-      return `${window.location.origin}${window.location.pathname}?cita=${encodeURIComponent(encoded)}`;
-    }
-
-    function buildWhatsAppText(apt) {
-      const isMem = apt.bookingType === 'membership';
-      const syncUrl = getBookingSyncUrl(apt);
-      const syncFooter = syncUrl ? `\n\n📲 *Sync Admin:* ${syncUrl}` : '';
-      const fadeLines = [
-        apt.hairFade ? `💈 *Desvanecido Cabello:* ${apt.hairFade}` : '',
-        apt.beardFade ? `🧔 *Desvanecido Barba:* ${apt.beardFade}` : ''
-      ].filter(Boolean).join('\n');
-      const extrasLine = (apt.extras && apt.extras.length > 0)
-        ? `🎁 *Adicionales:* ${apt.extras.map(ex => `${ex.qty > 1 ? ex.qty + 'x ' : ''}${ex.name} (${formatCOP(ex.subtotal)})`).join(', ')}`
-        : '';
-      const extraDetails = [fadeLines, extrasLine].filter(Boolean).join('\n');
-      const extraBlock = extraDetails ? `\n${extraDetails}` : '';
-
-      return (isMem
-        ? `Hola *AgendaTÉ*, quiero activar mi *Membresía VIP Preferencial*:\n\n` +
-          `👑 *Pase:* ${apt.code}\n` +
-          `🎟️ *Plan:* ${apt.serviceName}\n` +
-          `📅 *1er Corte Agendado:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
-          `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
-          `👤 *Cliente:* ${apt.clientName}${extraBlock}\n` +
-          `💵 *Valor Total:* ${formatCOP(apt.price)}\n\n` +
-          `¡Listo para disfrutar de atención preferencial!`
-        : `Hola *AgendaTÉ*, acabo de agendar mi cita:\n\n` +
-          `🔖 *Código:* ${apt.code}\n` +
-          `✂️ *Servicio:* ${apt.serviceName} (${apt.duration} min)\n` +
-          `📅 *Fecha:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
-          `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
-          `👤 *Cliente:* ${apt.clientName}${extraBlock}\n` +
-          `💵 *Valor Total:* ${formatCOP(apt.price)}\n\n` +
-          `¡Nos vemos pronto!`) + syncFooter;
-    }
-
-    function buildWhatsAppUrl(apt) {
-      const text = buildWhatsAppText(apt);
-      return `https://api.whatsapp.com/send?phone=${STUDIO_WHATSAPP}&text=${encodeURIComponent(text)}`;
-    }
-
-    // --- ACCIONES ---
-    window.setView = (view) => {
-      if (view === 'admin' && !state.isAdminUnlocked) {
-        state.pinError = '';
-        state.showPinModal = true;
-        render();
-        setTimeout(() => {
-          const inp = document.getElementById('pin-input');
-          if (inp) inp.focus();
-        }, 50);
-        return;
-      }
-      state.activeView = view;
-      render();
-    };
-
-    window.closePinModal = () => {
-      state.showPinModal = false;
-      render();
-    };
-
-    window.submitPin = (e) => {
-      e.preventDefault();
-      const val = (document.getElementById('pin-input')?.value || '').trim();
-      if (val === state.adminPin) {
-        state.isAdminUnlocked = true;
-        state.showPinModal = false;
-        state.activeView = 'admin';
-        notify('Bienvenido al Panel Admin');
-      } else {
-        state.pinError = 'PIN incorrecto. Intenta nuevamente.';
-        render();
-      }
-    };
-
-    window.setCatalogCategory = (cat) => {
-      state.catalogCategory = cat;
-      const list = state.services.filter(s => (s.type || 'service') === cat);
-      if (list.length > 0) state.selectedServiceId = list[0].id;
-      state.selectedStartMin = null;
-      render();
-    };
-
-    window.setMembershipSubFilter = (sub) => {
-      state.membershipSubFilter = sub;
-      render();
-    };
-
-    window.selectService = (id) => {
-      state.selectedServiceId = id;
-      const slots = getAvailableSlots();
-      if (!slots.some(s => s.startMinutes === state.selectedStartMin)) {
-        state.selectedStartMin = null;
-      }
-      render();
-    };
-
-    window.selectDate = (iso) => {
-      state.selectedDate = iso;
-      state.selectedStartMin = null;
-      render();
-    };
-
-    window.selectSlot = (startMin) => {
-      state.selectedStartMin = startMin;
-      render();
-    };
-
-    window.toggleExtra = (extraId, delta) => {
-      const ext = EXTRA_ADDONS.find(e => e.id === extraId);
-      if (!ext) return;
-      const cur = Number(state.selectedExtras[extraId] || 0);
-      if (ext.category === 'mask' && delta === undefined) {
-        state.selectedExtras[extraId] = cur > 0 ? 0 : 1;
-      } else {
-        const next = Math.max(0, Math.min(10, cur + (delta || 1)));
-        state.selectedExtras[extraId] = next;
-      }
-      render();
-    };
-
-    window.toggleHairFade = (fadeName) => {
-      state.selectedHairFade = state.selectedHairFade === fadeName ? '' : fadeName;
-      render();
-    };
-
-    window.toggleBeardFade = (fadeName) => {
-      state.selectedBeardFade = state.selectedBeardFade === fadeName ? '' : fadeName;
-      render();
-    };
-
-    window.updateClientField = (field, val) => {
-      state[field] = val;
-    };
-
-    window.submitBooking = (e) => {
-      e.preventDefault();
-      state.bookingError = '';
-      const srv = getSelectedService();
-      if (!srv) {
-        state.bookingError = 'Selecciona un servicio o membresía.';
-        return render();
-      }
-      if (state.selectedStartMin === null) {
-        state.bookingError = 'Por favor selecciona una hora disponible.';
-        return render();
-      }
-      if (state.clientName.trim().length < 3) {
-        state.bookingError = 'Ingresa tu nombre completo.';
-        return render();
-      }
-      const cleanPhone = state.clientPhone.replace(/\D/g, '');
-      if (cleanPhone.length < 7) {
-        state.bookingError = 'Ingresa un número de WhatsApp válido (mínimo 7 dígitos).';
-        return render();
+        return slots;
       }
 
-      const randomCode = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
-      const isMembership = srv.type === 'membership';
-      const extrasList = getSelectedExtrasList();
-      const extrasTotal = extrasList.reduce((acc, item) => acc + item.subtotal, 0);
-      const totalPrice = srv.price + extrasTotal;
-
-      const newApt = {
-        id: `APT-${Date.now()}`,
-        code: randomCode,
-        serviceId: srv.id,
-        serviceName: isMembership ? `${srv.name} (Activación + 1er Corte)` : srv.name,
-        bookingType: isMembership ? 'membership' : 'service',
-        duration: srv.duration,
-        basePrice: srv.price,
-        extras: extrasList,
-        extrasTotal,
-        hairFade: state.selectedHairFade || null,
-        beardFade: state.selectedBeardFade || null,
-        price: totalPrice,
-        regularPrice: srv.regularPrice ? srv.regularPrice + extrasTotal : null,
-        date: state.selectedDate,
-        startMinutes: state.selectedStartMin,
-        clientName: state.clientName.trim(),
-        clientPhone: cleanPhone,
-        status: 'Pendiente',
-        paymentMethod: null,
-        createdAt: Date.now()
-      };
-
-      state.appointments.unshift(newApt);
-      saveStorage('agendate_appointments_v4', state.appointments);
-      state.confirmedBooking = newApt;
-      state.bookingStep = 3;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      notify(isMembership ? '¡Membresía VIP reservada!' : '¡Cita confirmada!');
-    };
-
-    window.copyBookingText = () => {
-      if (!state.confirmedBooking) return;
-      const text = buildWhatsAppText(state.confirmedBooking);
-      copyTextToClipboard(text, 'Comprobante copiado · Pégalo en WhatsApp', 'No se pudo copiar automáticamente');
-    };
-
-    window.copyClientLink = () => {
-      const url = window.location.protocol.startsWith('http')
-        ? `${window.location.origin}${window.location.pathname}`
-        : window.location.href;
-      copyTextToClipboard(url, 'Link para clientes copiado', 'No se pudo copiar el link');
-    };
-
-    window.resetBooking = () => {
-      state.bookingStep = 1;
-      state.selectedStartMin = null;
-      state.selectedExtras = {};
-      state.selectedHairFade = '';
-      state.selectedBeardFade = '';
-      state.confirmedBooking = null;
-      state.bookingError = '';
-      render();
-    };
-
-    // --- ACCIONES ADMIN ---
-    window.setAdminTab = (tab) => {
-      state.adminTab = tab;
-      render();
-    };
-
-    window.setAdminDateFilter = (val) => {
-      state.adminDateFilter = val;
-      render();
-    };
-
-    window.openPaymentModal = (aptId) => {
-      state.paymentModalAptId = aptId;
-      state.selectedPaymentMethod = 'Efectivo';
-      render();
-    };
-
-    window.closePaymentModal = () => {
-      state.paymentModalAptId = null;
-      render();
-    };
-
-    window.selectPayMethod = (m) => {
-      state.selectedPaymentMethod = m;
-      render();
-    };
-
-    window.confirmPayment = () => {
-      state.appointments = state.appointments.map(a =>
-        a.id === state.paymentModalAptId
-          ? { ...a, status: 'Completada', paymentMethod: state.selectedPaymentMethod }
-          : a
-      );
-      saveStorage('agendate_appointments_v4', state.appointments);
-      state.paymentModalAptId = null;
-      notify('Cobro registrado en caja');
-    };
-
-    window.changeAptStatus = (aptId, newStatus) => {
-      state.appointments = state.appointments.map(a =>
-        a.id === aptId ? { ...a, status: newStatus } : a
-      );
-      saveStorage('agendate_appointments_v4', state.appointments);
-      notify(`Estado actualizado: ${newStatus}`);
-    };
-
-    window.lockAdmin = () => {
-      state.isAdminUnlocked = false;
-      state.activeView = 'client';
-      notify('Panel Admin bloqueado');
-    };
-
-    window.openChangePin = () => {
-      state.showChangePinModal = true;
-      render();
-    };
-
-    window.closeChangePin = () => {
-      state.showChangePinModal = false;
-      render();
-    };
-
-    window.saveNewPin = (e) => {
-      e.preventDefault();
-      const val = (document.getElementById('new-pin-input')?.value || '').trim();
-      if (val.length >= 4) {
-        state.adminPin = val;
-        localStorage.setItem('agendate_admin_pin', val);
-        state.showChangePinModal = false;
-        notify('PIN actualizado');
-      }
-    };
-
-    window.toggleBlockFullDay = (checked) => {
-      state.blockDate = document.getElementById('blk-date')?.value || state.blockDate;
-      state.blockReason = document.getElementById('blk-reason')?.value ?? state.blockReason;
-      state.blockFullDay = Boolean(checked);
-      render();
-    };
-
-    window.addBlock = (e) => {
-      e.preventDefault();
-      const date = document.getElementById('blk-date').value;
-      const fullDay = document.getElementById('blk-fullday').checked;
-      const start = Number(document.getElementById('blk-start')?.value || WORK_START_MIN);
-      const end = Number(document.getElementById('blk-end')?.value || getWorkEndMin(date));
-      const reason = document.getElementById('blk-reason').value.trim() || 'Bloqueado';
-
-      if (!fullDay && end <= start) {
-        notify('La hora final debe ser mayor a la inicial');
-        return;
+      function getBookingSyncUrl(apt) {
+        if (!window.location.protocol.startsWith('http')) return '';
+        const encoded = encodeBookingPayload(apt);
+        if (!encoded) return '';
+        return `${window.location.origin}${window.location.pathname}?cita=${encodeURIComponent(encoded)}`;
       }
 
-      state.blockDate = date;
-      state.blockFullDay = fullDay;
-      state.blockStartHour = start;
-      state.blockEndHour = end;
-      state.blockReason = reason;
+      function buildWhatsAppText(apt) {
+        const isMem = apt.bookingType === 'membership';
+        const syncUrl = getBookingSyncUrl(apt);
+        const syncFooter = syncUrl ? `\n\n📲 *Sync Admin:* ${syncUrl}` : '';
+        const notesLine = apt.clientNotes ? `\n📝 *Detalles:* ${apt.clientNotes}` : '';
 
-      state.blocks.unshift({
-        id: `BLK-${Date.now()}`,
-        date,
-        fullDay,
-        startMinutes: fullDay ? WORK_START_MIN : start,
-        endMinutes: fullDay ? getWorkEndMin(date) : end,
-        reason
-      });
-      saveStorage('agendate_blocks_v4', state.blocks);
-      notify('Bloqueo aplicado');
-    };
-
-    window.deleteBlock = (id) => {
-      state.blocks = state.blocks.filter(b => b.id !== id);
-      saveStorage('agendate_blocks_v4', state.blocks);
-      notify('Bloqueo eliminado');
-    };
-
-    window.setSrvFormType = (t) => {
-      state.srvFormType = t;
-      render();
-    };
-
-    window.cancelEditService = () => {
-      state.editingServiceId = null;
-      state.srvFormType = 'service';
-      state.srvFormName = '';
-      state.srvFormDesc = '';
-      state.srvFormDuration = 45;
-      state.srvFormRegularPrice = 56000;
-      state.srvFormPrice = 28000;
-      state.srvFormTag = 'Clásico';
-      render();
-    };
-
-    window.saveServiceItem = (e) => {
-      e.preventDefault();
-      const name = document.getElementById('srv-name').value.trim();
-      const price = Number(document.getElementById('srv-price').value) || 0;
-      const duration = Number(document.getElementById('srv-duration').value) || 30;
-      const tag = document.getElementById('srv-tag').value.trim();
-      const desc = document.getElementById('srv-desc').value.trim();
-      const regInput = document.getElementById('srv-reg-price');
-      const regPrice = regInput ? Number(regInput.value) || price : null;
-
-      if (!name) return;
-      const isMem = state.srvFormType === 'membership';
-      const existing = state.editingServiceId
-        ? state.services.find(s => s.id === state.editingServiceId)
-        : null;
-
-      const newObj = {
-        ...(existing || {}),
-        id: state.editingServiceId || `${isMem ? 'mem' : 'srv'}-${Date.now()}`,
-        type: state.srvFormType,
-        name,
-        description: desc || (isMem ? 'Membresía mensual con atención preferencial y 10% de descuento.' : 'Servicio profesional personalizado.'),
-        duration,
-        ...(isMem ? { regularPrice: regPrice, discountPercent: 10 } : {}),
-        price,
-        tag: tag || (isMem ? '10% OFF · Preferencial' : 'Servicio')
-      };
-
-      if (state.editingServiceId) {
-        state.services = state.services.map(s => (s.id === state.editingServiceId ? newObj : s));
-        state.editingServiceId = null;
-      } else {
-        state.services.push(newObj);
+        return (isMem
+          ? `Hola *AcicalaTÉ*, quiero activar mi *Membresía*:\n\n` +
+            `👑 *Código:* ${apt.code}\n` +
+            `🎟️ *Selección:* ${apt.serviceName}\n` +
+            `📅 *1er Corte:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
+            `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
+            `👤 *Cliente:* ${apt.clientName}${notesLine}\n` +
+            `💵 *Total:* ${formatCOP(apt.price)}\n\n` +
+            `¡Nos vemos pronto!`
+          : `Hola *AcicalaTÉ*, acabo de agendar mi cita:\n\n` +
+            `🔖 *Código:* ${apt.code}\n` +
+            `✂️ *Servicios:* ${apt.serviceName}\n` +
+            `📅 *Fecha:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
+            `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
+            `👤 *Cliente:* ${apt.clientName}${notesLine}\n` +
+            `💵 *Total:* ${formatCOP(apt.price)}\n\n` +
+            `¡Nos vemos pronto!`) + syncFooter;
       }
-      saveStorage('agendate_services_v4', state.services);
-      state.srvFormName = '';
-      state.srvFormDesc = '';
-      state.srvFormDuration = 45;
-      state.srvFormRegularPrice = 56000;
-      state.srvFormPrice = 28000;
-      state.srvFormTag = 'Clásico';
-      notify('Catálogo actualizado');
-    };
 
-    window.editServiceItem = (id) => {
-      const srv = state.services.find(s => s.id === id);
-      if (!srv) return;
-      state.editingServiceId = srv.id;
-      state.srvFormType = srv.type || 'service';
-      state.srvFormName = srv.name;
-      state.srvFormDesc = srv.description;
-      state.srvFormDuration = srv.duration;
-      state.srvFormRegularPrice = srv.regularPrice || srv.price;
-      state.srvFormPrice = srv.price;
-      state.srvFormTag = srv.tag || '';
-      render();
-    };
+      function buildWhatsAppUrl(apt) {
+        return `https://api.whatsapp.com/send?phone=${STUDIO_WHATSAPP}&text=${encodeURIComponent(buildWhatsAppText(apt))}`;
+      }
 
-    window.deleteServiceItem = (id) => {
-      if (state.services.length <= 1) return;
-      state.services = state.services.filter(s => s.id !== id);
-      saveStorage('agendate_services_v4', state.services);
-      notify('Eliminado del catálogo');
-    };
+      // =======================================================================
+      // ACCIONES INTERFAZ (EXPUESTAS SIN FILTRAR ESTADO INTERNO)
+      // =======================================================================
+      const ui = {
+        setView(view) {
+          if (view === 'admin') {
+            if (!isAdminSessionValid()) {
+              state.isAdminUnlocked = false;
+              state.pinError = '';
+              state.showPinModal = true;
+              render();
+              setTimeout(() => {
+                const inp = document.getElementById('pin-input');
+                if (inp) inp.focus();
+              }, 50);
+              return;
+            }
+            state.isAdminUnlocked = true;
+            touchAdminSession();
+            checkLocalBridgeHealth();
+          }
+          state.activeView = view;
+          render();
+        },
 
-    window.setCrmSearch = (val) => {
-      state.crmSearch = val;
-      render();
-    };
+        closePinModal() {
+          state.showPinModal = false;
+          render();
+        },
 
-    // =========================================================================
-    // RENDERIZADO DE INTERFAZ
-    // =========================================================================
-    function render() {
-      const root = document.getElementById('app');
-      const selectedService = getSelectedService();
-      const slots = getAvailableSlots();
-      const days14 = getNext14Days();
+        submitPin(e) {
+          e.preventDefault();
+          const lock = getLockState();
+          const now = Date.now();
+          if (lock.lockUntil && lock.lockUntil > now) {
+            const secs = Math.ceil((lock.lockUntil - now) / 1000);
+            state.pinError = `Demasiados intentos. Espera ${secs}s.`;
+            return render();
+          }
 
-      const individualServices = state.services.filter(s => (s.type || 'service') === 'service');
-      const membershipPlans = state.services.filter(s => s.type === 'membership');
+          const val = (document.getElementById('pin-input')?.value || '').trim();
+          if (!val) {
+            state.pinError = 'Ingresa tu PIN.';
+            return render();
+          }
 
-      let displayedCatalog = individualServices;
-      if (state.catalogCategory === 'membership') {
-        if (state.membershipSubFilter === 'corte-barba') {
-          displayedCatalog = membershipPlans.filter(m => m.membershipGroup === 'corte-barba' || m.name.toLowerCase().includes('barba'));
-        } else if (state.membershipSubFilter === 'corte') {
-          displayedCatalog = membershipPlans.filter(m => m.membershipGroup !== 'corte-barba' && !m.name.toLowerCase().includes('barba'));
-        } else {
-          displayedCatalog = membershipPlans;
+          if (hashPin(val) === getStoredPinHash()) {
+            saveLockState({ attempts: 0, lockUntil: 0, lockLevel: 0 });
+            state.isAdminUnlocked = true;
+            state.showPinModal = false;
+            state.pinError = '';
+            state.activeView = 'admin';
+            touchAdminSession();
+            checkLocalBridgeHealth();
+            notify('Bienvenido al Panel Admin');
+          } else {
+            const attempts = (lock.attempts || 0) + 1;
+            if (attempts >= MAX_FAILED_ATTEMPTS) {
+              const level = (lock.lockLevel || 0) + 1;
+              const waitMs = BASE_LOCKOUT_MS * Math.pow(2, level - 1);
+              saveLockState({ attempts: 0, lockUntil: now + waitMs, lockLevel: level });
+              state.pinError = `Acceso bloqueado por ${Math.round(waitMs / 1000)}s por seguridad.`;
+            } else {
+              saveLockState({ attempts, lockUntil: 0, lockLevel: lock.lockLevel || 0 });
+              state.pinError = `PIN incorrecto (${MAX_FAILED_ATTEMPTS - attempts} intentos restantes).`;
+            }
+            render();
+          }
+        },
+
+        setCatalogCategory(cat) {
+          state.catalogCategory = cat;
+          render();
+        },
+
+        setMembershipSubFilter(sub) {
+          state.membershipSubFilter = sub;
+          render();
+        },
+
+        toggleCatalogItem(id) {
+          const item = state.services.find(s => s.id === id);
+          if (!item) return;
+
+          const exists = state.selectedItemIds.includes(id);
+          if (exists) {
+            state.selectedItemIds = state.selectedItemIds.filter(x => x !== id);
+          } else if (item.type === 'membership') {
+            // Permitir 1 membresía a la vez + cualquier servicio adicional
+            state.selectedItemIds = state.selectedItemIds.filter(x => {
+              const s = state.services.find(srv => srv.id === x);
+              return s && s.type !== 'membership';
+            });
+            state.selectedItemIds.push(id);
+          } else {
+            state.selectedItemIds.push(id);
+          }
+
+          const slots = getAvailableSlots();
+          if (!slots.some(s => s.startMinutes === state.selectedStartMin)) {
+            state.selectedStartMin = null;
+          }
+          render();
+        },
+
+        removeSelectedItem(id) {
+          state.selectedItemIds = state.selectedItemIds.filter(x => x !== id);
+          const slots = getAvailableSlots();
+          if (!slots.some(s => s.startMinutes === state.selectedStartMin)) {
+            state.selectedStartMin = null;
+          }
+          render();
+        },
+
+        selectDate(iso) {
+          state.selectedDate = iso;
+          state.selectedStartMin = null;
+          render();
+        },
+
+        selectSlot(startMin) {
+          state.selectedStartMin = startMin;
+          render();
+        },
+
+        updateClientField(field, val) {
+          if (field === 'clientName' || field === 'clientPhone' || field === 'clientNotes') {
+            state[field] = val;
+          }
+        },
+
+        submitBooking(e) {
+          e.preventDefault();
+          state.bookingError = '';
+          const summary = getSelectionSummary();
+          if (summary.items.length === 0) {
+            state.bookingError = 'Selecciona al menos un servicio o membresía.';
+            return render();
+          }
+          if (state.selectedStartMin === null) {
+            state.bookingError = 'Selecciona una hora disponible.';
+            return render();
+          }
+          if (state.clientName.trim().length < 2) {
+            state.bookingError = 'Ingresa tu nombre.';
+            return render();
+          }
+          const cleanPhone = state.clientPhone.replace(/\D/g, '');
+          if (cleanPhone.length < 7) {
+            state.bookingError = 'Ingresa un WhatsApp válido (mínimo 7 dígitos).';
+            return render();
+          }
+
+          const randomCode = `AC-${Math.floor(1000 + Math.random() * 9000)}`;
+          const combinedName = summary.items.map(i => i.name).join(' + ');
+
+          const newApt = {
+            id: `APT-${Date.now()}`,
+            code: randomCode,
+            serviceIds: summary.items.map(i => i.id),
+            serviceName: combinedName,
+            bookingType: summary.hasMembership ? 'membership' : 'service',
+            duration: summary.totalDuration,
+            price: summary.totalPrice,
+            regularPrice: summary.totalRegularPrice,
+            date: state.selectedDate,
+            startMinutes: state.selectedStartMin,
+            clientName: state.clientName.trim(),
+            clientPhone: cleanPhone,
+            clientNotes: state.clientNotes.trim(),
+            status: 'Pendiente',
+            paymentMethod: null,
+            createdAt: Date.now()
+          };
+
+          state.appointments.unshift(newApt);
+          saveStorage(STORAGE_KEYS.appointments, state.appointments);
+          autoSyncExcel(state.appointments, newApt);
+
+          state.confirmedBooking = newApt;
+          state.bookingStep = 3;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          notify('¡Cita confirmada!');
+        },
+
+        copyBookingText() {
+          if (!state.confirmedBooking) return;
+          copyTextToClipboard(
+            buildWhatsAppText(state.confirmedBooking),
+            'Comprobante copiado',
+            'No se pudo copiar automáticamente'
+          );
+        },
+
+        copyClientLink() {
+          const url = window.location.protocol.startsWith('http')
+            ? `${window.location.origin}${window.location.pathname}`
+            : window.location.href;
+          copyTextToClipboard(url, 'Link para clientes copiado', 'No se pudo copiar el link');
+        },
+
+        resetBooking() {
+          state.bookingStep = 1;
+          state.selectedStartMin = null;
+          state.clientNotes = '';
+          state.confirmedBooking = null;
+          state.bookingError = '';
+          render();
+        },
+
+        // --- ADMIN ---
+        setAdminTab(tab) {
+          if (!state.isAdminUnlocked) return;
+          state.adminTab = tab;
+          if (tab === 'excel') checkLocalBridgeHealth();
+          render();
+        },
+
+        setAdminDateFilter(val) {
+          state.adminDateFilter = val;
+          render();
+        },
+
+        openPaymentModal(aptId) {
+          state.paymentModalAptId = aptId;
+          state.selectedPaymentMethod = 'Efectivo';
+          render();
+        },
+
+        closePaymentModal() {
+          state.paymentModalAptId = null;
+          render();
+        },
+
+        selectPayMethod(m) {
+          state.selectedPaymentMethod = m;
+          render();
+        },
+
+        confirmPayment() {
+          const targetId = state.paymentModalAptId;
+          state.appointments = state.appointments.map(a =>
+            a.id === targetId
+              ? { ...a, status: 'Completada', paymentMethod: state.selectedPaymentMethod }
+              : a
+          );
+          saveStorage(STORAGE_KEYS.appointments, state.appointments);
+          const updated = state.appointments.find(a => a.id === targetId);
+          autoSyncExcel(state.appointments, updated);
+          state.paymentModalAptId = null;
+          notify('Cobro registrado en caja');
+        },
+
+        changeAptStatus(aptId, newStatus) {
+          state.appointments = state.appointments.map(a =>
+            a.id === aptId ? { ...a, status: newStatus } : a
+          );
+          saveStorage(STORAGE_KEYS.appointments, state.appointments);
+          const updated = state.appointments.find(a => a.id === aptId);
+          autoSyncExcel(state.appointments, updated);
+          notify(`Estado actualizado: ${newStatus}`);
+        },
+
+        lockAdmin() {
+          state.isAdminUnlocked = false;
+          state.activeView = 'client';
+          sessionStorage.removeItem(STORAGE_KEYS.session);
+          notify('Panel Admin bloqueado');
+        },
+
+        openChangePin() {
+          state.changePinError = '';
+          state.showChangePinModal = true;
+          render();
+        },
+
+        closeChangePin() {
+          state.showChangePinModal = false;
+          state.changePinError = '';
+          render();
+        },
+
+        saveNewPin(e) {
+          e.preventDefault();
+          const currentPin = (document.getElementById('cur-pin-input')?.value || '').trim();
+          const newPin = (document.getElementById('new-pin-input')?.value || '').trim();
+          const confirmPin = (document.getElementById('confirm-pin-input')?.value || '').trim();
+
+          if (hashPin(currentPin) !== getStoredPinHash()) {
+            state.changePinError = 'El PIN actual no coincide.';
+            return render();
+          }
+          if (newPin.length < 4) {
+            state.changePinError = 'El nuevo PIN debe tener al menos 4 caracteres.';
+            return render();
+          }
+          if (/^(\d)\1+$/.test(newPin) || ['1234', '4321', '0000'].includes(newPin)) {
+            state.changePinError = 'Elige un PIN más seguro (evita secuencias simples).';
+            return render();
+          }
+          if (newPin !== confirmPin) {
+            state.changePinError = 'La confirmación del nuevo PIN no coincide.';
+            return render();
+          }
+
+          localStorage.setItem(STORAGE_KEYS.pinHash, hashPin(newPin));
+          localStorage.removeItem('agendate_admin_pin');
+          state.showChangePinModal = false;
+          state.changePinError = '';
+          notify('PIN actualizado con seguridad');
+        },
+
+        toggleBlockFullDay(checked) {
+          state.blockDate = document.getElementById('blk-date')?.value || state.blockDate;
+          state.blockReason = document.getElementById('blk-reason')?.value ?? state.blockReason;
+          state.blockFullDay = Boolean(checked);
+          render();
+        },
+
+        addBlock(e) {
+          e.preventDefault();
+          const date = document.getElementById('blk-date').value;
+          const fullDay = document.getElementById('blk-fullday').checked;
+          const start = Number(document.getElementById('blk-start')?.value || WORK_START_MIN);
+          const end = Number(document.getElementById('blk-end')?.value || getWorkEndMin(date));
+          const reason = document.getElementById('blk-reason').value.trim() || 'Bloqueado';
+
+          if (!fullDay && end <= start) {
+            notify('La hora final debe ser mayor a la inicial');
+            return;
+          }
+
+          state.blockDate = date;
+          state.blockFullDay = fullDay;
+          state.blockStartHour = start;
+          state.blockEndHour = end;
+          state.blockReason = reason;
+
+          state.blocks.unshift({
+            id: `BLK-${Date.now()}`,
+            date,
+            fullDay,
+            startMinutes: fullDay ? WORK_START_MIN : start,
+            endMinutes: fullDay ? getWorkEndMin(date) : end,
+            reason
+          });
+          saveStorage(STORAGE_KEYS.blocks, state.blocks);
+          notify('Bloqueo aplicado');
+        },
+
+        deleteBlock(id) {
+          state.blocks = state.blocks.filter(b => b.id !== id);
+          saveStorage(STORAGE_KEYS.blocks, state.blocks);
+          notify('Bloqueo eliminado');
+        },
+
+        setSrvFormType(t) {
+          state.srvFormType = t;
+          render();
+        },
+
+        cancelEditService() {
+          state.editingServiceId = null;
+          state.srvFormType = 'service';
+          state.srvFormName = '';
+          state.srvFormDuration = 45;
+          state.srvFormRegularPrice = 56000;
+          state.srvFormPrice = 28000;
+          render();
+        },
+
+        saveServiceItem(e) {
+          e.preventDefault();
+          const name = document.getElementById('srv-name').value.trim();
+          const price = Number(document.getElementById('srv-price').value) || 0;
+          const duration = Number(document.getElementById('srv-duration').value) || 30;
+          const regInput = document.getElementById('srv-reg-price');
+          const regPrice = regInput ? Number(regInput.value) || price : null;
+
+          if (!name) return;
+          const isMem = state.srvFormType === 'membership';
+          const existing = state.editingServiceId
+            ? state.services.find(s => s.id === state.editingServiceId)
+            : null;
+
+          const newObj = {
+            ...(existing || {}),
+            id: state.editingServiceId || `${isMem ? 'mem' : 'srv'}-${Date.now()}`,
+            type: state.srvFormType,
+            name,
+            duration,
+            ...(isMem ? { regularPrice: regPrice } : {}),
+            price
+          };
+
+          if (state.editingServiceId) {
+            state.services = state.services.map(s => (s.id === state.editingServiceId ? newObj : s));
+            state.editingServiceId = null;
+          } else {
+            state.services.push(newObj);
+          }
+          saveStorage(STORAGE_KEYS.services, state.services);
+          state.srvFormName = '';
+          state.srvFormDuration = 45;
+          state.srvFormRegularPrice = 56000;
+          state.srvFormPrice = 28000;
+          notify('Catálogo actualizado');
+        },
+
+        editServiceItem(id) {
+          const srv = state.services.find(s => s.id === id);
+          if (!srv) return;
+          state.editingServiceId = srv.id;
+          state.srvFormType = srv.type || 'service';
+          state.srvFormName = srv.name;
+          state.srvFormDuration = srv.duration;
+          state.srvFormRegularPrice = srv.regularPrice || srv.price;
+          state.srvFormPrice = srv.price;
+          render();
+        },
+
+        deleteServiceItem(id) {
+          if (state.services.length <= 1) return;
+          state.services = state.services.filter(s => s.id !== id);
+          state.selectedItemIds = state.selectedItemIds.filter(x => x !== id);
+          saveStorage(STORAGE_KEYS.services, state.services);
+          notify('Eliminado del catálogo');
+        },
+
+        setCrmSearch(val) {
+          state.crmSearch = val;
+          render();
+        },
+
+        // --- EXCEL ---
+        downloadExcel() {
+          downloadExcelWorkbook(state.appointments);
+        },
+
+        async linkDesktopExcel() {
+          if (!window.showSaveFilePicker) {
+            notify('Tu navegador no permite vincular archivos directos. Usa Chrome o Edge.');
+            return;
+          }
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: EXCEL_FILENAME,
+              types: [{
+                description: 'Libro de Excel',
+                accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] }
+              }]
+            });
+            state.desktopExcelHandle = handle;
+            await saveDesktopHandle(handle);
+            const ok = await writeToLinkedDesktopExcel(state.appointments, true);
+            notify(ok ? 'Excel de escritorio vinculado y actualizado' : 'Archivo vinculado');
+            render();
+          } catch {}
+        },
+
+        async unlinkDesktopExcel() {
+          state.desktopExcelHandle = null;
+          await clearDesktopHandle();
+          notify('Vínculo de Excel eliminado');
+          render();
+        },
+
+        async syncExcelNow() {
+          const fileOk = await writeToLinkedDesktopExcel(state.appointments, true);
+          const bridgeOk = await syncWithLocalBridge(state.appointments);
+          if (fileOk || bridgeOk) {
+            notify('Excel del escritorio actualizado');
+          } else {
+            notify('Activa el sincronizador local o vincula tu archivo Excel');
+          }
+          render();
+        },
+
+        saveWebhookUrl(e) {
+          e.preventDefault();
+          const url = (document.getElementById('excel-webhook-input')?.value || '').trim();
+          state.excelWebhookUrl = url;
+          localStorage.setItem(STORAGE_KEYS.webhook, url);
+          notify(url ? 'Webhook guardado' : 'Webhook eliminado');
+          render();
         }
-      }
+      };
 
-      // KPIs Admin
-      const todayStr = getTodayStr();
-      const monthPrefix = todayStr.slice(0, 7);
-      const todayRev = state.appointments
-        .filter(a => a.date === todayStr && a.status === 'Completada')
-        .reduce((acc, a) => acc + (Number(a.price) || 0), 0);
-      const monthRev = state.appointments
-        .filter(a => a.date.startsWith(monthPrefix) && a.status === 'Completada')
-        .reduce((acc, a) => acc + (Number(a.price) || 0), 0);
-      const todayActiveCount = state.appointments.filter(
-        a => a.date === todayStr && a.status !== 'Cancelada'
-      ).length;
+      window.ui = Object.freeze(ui);
 
-      let html = `
-        <!-- TOAST -->
-        ${state.toastMsg ? `
-          <div class="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-[#161622] border border-[#D4AF37]/60 text-[#F4F4F6] px-4 py-3 rounded-xl shadow-2xl">
-            <span class="text-[#D4AF37]">✦</span>
-            <span class="text-sm font-semibold">${escapeHtml(state.toastMsg)}</span>
-          </div>
-        ` : ''}
-
-        <!-- HEADER -->
-        <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#0A0A10]/95 border-b border-white/10">
-          <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5">
-              <img src="${BRAND_LOGO_SRC}" alt="Club Cósmicos Barber Studio"
-                class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover border border-[#D4AF37]/50 shadow-lg shadow-[#D4AF37]/20 shrink-0" />
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-extrabold tracking-tight text-base sm:text-lg text-white">
-                    Agenda<span class="text-[#D4AF37]">TÉ</span>
-                  </span>
-                  <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30">
-                    VIP Online
-                  </span>
-                </div>
-                <p class="text-[11px] text-[#C0C0C8] hidden sm:block">Club Cósmicos Barber Studio</p>
-              </div>
-            </div>
-
-            <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/10">
-              <button type="button" onclick="setView('client')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
-                state.activeView === 'client'
-                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#0A0A10] shadow'
-                  : 'text-[#C0C0C8] hover:text-white'
-              }">
-                📅 Reservar
-              </button>
-              <button type="button" onclick="setView('admin')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
-                state.activeView === 'admin'
-                  ? 'bg-[#3B82F6] text-white shadow'
-                  : 'text-[#C0C0C8] hover:text-white'
-              }">
-                🔒 Admin
-              </button>
-            </div>
-          </div>
-        </header>
-      `;
-
-      // =======================================================================
-      // VISTA CLIENTE
-      // =======================================================================
-      if (state.activeView === 'client') {
-        html += `<main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">`;
-
-        // Encabezado
-        html += `
-          <div class="mb-7 flex flex-col md:flex-row md:items-center justify-between gap-5 border-b border-white/10 pb-6">
-            <div class="flex items-center gap-4 sm:gap-5">
-              <img src="${BRAND_LOGO_SRC}" alt="Club Cósmicos Barber Studio"
-                class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-[#D4AF37]/60 shadow-2xl shadow-[#D4AF37]/20 shrink-0" />
-              <div>
-                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] text-xs font-semibold mb-2">
-                  <span>✦ Club Cósmicos Barber Studio</span>
-                </div>
-                <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                  Agenda tu sesión en <span class="text-[#D4AF37]">AgendaTÉ</span>
-                </h1>
-                <p class="text-xs sm:text-base text-[#C0C0C8] mt-1.5 max-w-2xl">
-                  Elige tu servicio o membresía VIP con 10% de descuento, selecciona tu horario y confirma directo por WhatsApp.
-                </p>
-              </div>
-            </div>
-            <div class="text-xs text-[#C0C0C8] bg-[#12121B] px-3.5 py-2.5 rounded-xl border border-white/10 self-start md:self-auto space-y-0.5 shrink-0">
-              <div>⏰ Lun–Sáb: <strong class="text-white">9:00 AM – 9:00 PM</strong></div>
-              <div>🗓️ Domingos: <strong class="text-[#D4AF37]">9:00 AM – 7:00 PM</strong></div>
-            </div>
+      function renderSlotGrid(slotList) {
+        return `
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            ${slotList.map(slot => {
+              const isPicked = slot.startMinutes === state.selectedStartMin;
+              return `
+                <button type="button" onclick="ui.selectSlot(${slot.startMinutes})" class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all ${
+                  isPicked
+                    ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090F] shadow-lg shadow-[#D4AF37]/25 scale-[1.02]'
+                    : 'bg-[#12121B] border-white/10 text-white hover:border-[#D4AF37]/60 hover:text-[#D4AF37]'
+                }">
+                  ${slot.label}
+                </button>
+              `;
+            }).join('')}
           </div>
         `;
+      }
 
-        // PANTALLA DE CONFIRMACIÓN
-        if (state.bookingStep === 3 && state.confirmedBooking) {
-          const apt = state.confirmedBooking;
-          const isMem = apt.bookingType === 'membership';
-          html += `
-            <div class="max-w-xl mx-auto">
-              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#D4AF37] via-[#3B82F6] to-[#D4AF37]"></div>
-                <div class="text-center mb-6">
-                  <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center mx-auto mb-3 text-3xl">
-                    ${isMem ? '👑' : '✅'}
-                  </div>
-                  <span class="text-xs font-bold uppercase tracking-widest text-[#D4AF37]">
-                    ${isMem ? 'Pase de Membresía VIP Preferencial' : 'Reserva Confirmada'}
-                  </span>
-                  <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-                    ¡Te esperamos, ${escapeHtml(apt.clientName.split(' ')[0])}!
-                  </h2>
-                  <p class="text-xs sm:text-sm text-[#C0C0C8] mt-1">
-                    Presiona el botón verde para enviar tu comprobante por WhatsApp y dejar listo tu turno.
-                  </p>
-                </div>
+      // =======================================================================
+      // RENDERIZADO DE INTERFAZ
+      // =======================================================================
+      function render() {
+        const root = document.getElementById('app');
+        const summary = getSelectionSummary();
+        const slots = getAvailableSlots();
+        const days14 = getNext14Days();
 
-                <div class="bg-[#0A0A10] border border-white/10 rounded-2xl p-5 mb-6 space-y-3">
-                  <div class="flex items-center justify-between pb-3 border-b border-dashed border-white/15">
-                    <span class="text-xs text-[#C0C0C8] uppercase">Código</span>
-                    <span class="font-mono text-base font-extrabold px-3 py-1 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
-                      ${escapeHtml(apt.code)}
-                    </span>
-                  </div>
-                  <div class="flex justify-between text-xs sm:text-sm gap-3">
-                    <span class="text-[#C0C0C8]">Detalle:</span>
-                    <span class="font-bold text-white text-right">${escapeHtml(apt.serviceName)} (${apt.duration} min)</span>
-                  </div>
-                  ${apt.hairFade ? `
-                    <div class="flex justify-between text-xs sm:text-sm gap-3">
-                      <span class="text-[#C0C0C8]">Desvanecido Cabello:</span>
-                      <span class="font-semibold text-white text-right">${escapeHtml(apt.hairFade)}</span>
-                    </div>
-                  ` : ''}
-                  ${apt.beardFade ? `
-                    <div class="flex justify-between text-xs sm:text-sm gap-3">
-                      <span class="text-[#C0C0C8]">Desvanecido Barba:</span>
-                      <span class="font-semibold text-white text-right">${escapeHtml(apt.beardFade)}</span>
-                    </div>
-                  ` : ''}
-                  ${apt.extras && apt.extras.length > 0 ? `
-                    <div class="pt-2 border-t border-white/10 space-y-1">
-                      <span class="text-xs text-[#C0C0C8] block">Adicionales:</span>
-                      ${apt.extras.map(ex => `
-                        <div class="flex justify-between text-xs gap-2">
-                          <span class="text-white/90">${ex.qty > 1 ? ex.qty + 'x ' : ''}${escapeHtml(ex.name)}</span>
-                          <span class="text-[#D4AF37] font-semibold">${formatCOP(ex.subtotal)}</span>
-                        </div>
-                      `).join('')}
-                    </div>
-                  ` : ''}
-                  <div class="flex justify-between text-xs sm:text-sm gap-3">
-                    <span class="text-[#C0C0C8]">Fecha y Hora:</span>
-                    <span class="font-bold text-[#3B82F6] text-right">${formatDateSpanish(apt.date)} · ${minutesToTime(apt.startMinutes)}</span>
-                  </div>
-                  <div class="flex justify-between items-center pt-3 border-t border-white/10">
-                    <span class="text-xs sm:text-sm text-[#C0C0C8]">Total:</span>
-                    <div class="text-right">
-                      ${apt.regularPrice ? `<span class="block text-xs line-through text-[#C0C0C8]/60">${formatCOP(apt.regularPrice)}</span>` : ''}
-                      <span class="text-xl font-extrabold text-[#D4AF37]">${formatCOP(apt.price)}</span>
-                    </div>
-                  </div>
-                </div>
+        const morningSlots = slots.filter(s => s.startMinutes < 12 * 60);
+        const afternoonSlots = slots.filter(s => s.startMinutes >= 12 * 60 && s.startMinutes < 18 * 60);
+        const eveningSlots = slots.filter(s => s.startMinutes >= 18 * 60);
 
-                <div class="space-y-3">
-                  <a href="${buildWhatsAppUrl(apt)}" target="_blank" rel="noopener noreferrer"
-                    class="w-full py-3.5 px-5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-[#0A0A10] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-lg shadow-[#25D366]/20">
-                    <span>💬 ${isMem ? 'Activar Membresía por WhatsApp' : 'Enviar Comprobante por WhatsApp'}</span>
-                  </a>
+        const individualServices = state.services.filter(s => (s.type || 'service') === 'service');
+        const membershipPlans = state.services.filter(s => s.type === 'membership');
 
-                  <button type="button" onclick="copyBookingText()"
-                    class="w-full py-3 px-5 rounded-xl bg-[#1A1A26] hover:bg-white/10 text-white font-semibold text-xs sm:text-sm transition border border-white/15">
-                    📋 Copiar Comprobante (por si no abre WhatsApp)
-                  </button>
+        let displayedCatalog = individualServices;
+        if (state.catalogCategory === 'membership') {
+          if (state.membershipSubFilter === 'corte-barba') {
+            displayedCatalog = membershipPlans.filter(m => m.membershipGroup === 'corte-barba' || m.name.toLowerCase().includes('barba'));
+          } else if (state.membershipSubFilter === 'corte') {
+            displayedCatalog = membershipPlans.filter(m => m.membershipGroup !== 'corte-barba' && !m.name.toLowerCase().includes('barba'));
+          } else {
+            displayedCatalog = membershipPlans;
+          }
+        }
 
-                  <button type="button" onclick="resetBooking()"
-                    class="w-full py-2.5 px-5 rounded-xl text-[#C0C0C8] hover:text-white font-semibold text-xs transition">
-                    ← Agendar otra cita
-                  </button>
-                </div>
+        const todayStr = getTodayStr();
+        const monthPrefix = todayStr.slice(0, 7);
+        const todayRev = state.appointments
+          .filter(a => a.date === todayStr && a.status === 'Completada')
+          .reduce((acc, a) => acc + (Number(a.price) || 0), 0);
+        const monthRev = state.appointments
+          .filter(a => a.date.startsWith(monthPrefix) && a.status === 'Completada')
+          .reduce((acc, a) => acc + (Number(a.price) || 0), 0);
+        const todayActiveCount = state.appointments.filter(
+          a => a.date === todayStr && a.status !== 'Cancelada'
+        ).length;
+
+        let html = `
+          <!-- TOAST -->
+          ${state.toastMsg ? `
+            <div class="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-[#161622] border border-[#D4AF37]/60 text-[#F4F4F6] px-4 py-3 rounded-xl shadow-2xl">
+              <span class="text-[#D4AF37]">✦</span>
+              <span class="text-sm font-semibold">${escapeHtml(state.toastMsg)}</span>
+            </div>
+          ` : ''}
+
+          <!-- HEADER -->
+          <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#09090F]/95 border-b border-white/10">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <img src="${BRAND_LOGO_SRC}" alt="AcicalaTÉ"
+                  class="w-10 h-10 rounded-xl object-cover border border-[#D4AF37]/50 shadow-md shadow-[#D4AF37]/15 shrink-0" />
+                <span class="font-extrabold tracking-tight text-lg text-white">
+                  Acicala<span class="text-[#D4AF37]">TÉ</span>
+                </span>
+              </div>
+
+              <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/10">
+                <button type="button" onclick="ui.setView('client')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                  state.activeView === 'client'
+                    ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#09090F] shadow'
+                    : 'text-[#C0C0C8] hover:text-white'
+                }">
+                  Agendar
+                </button>
+                <button type="button" onclick="ui.setView('admin')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                  state.activeView === 'admin'
+                    ? 'bg-[#3B82F6] text-white shadow'
+                    : 'text-[#C0C0C8] hover:text-white'
+                }">
+                  Admin
+                </button>
               </div>
             </div>
-          `;
-        } else {
-          // FLUJO NORMAL DE RESERVA
-          html += `<div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">`;
+          </header>
+        `;
 
-          // COLUMNA IZQUIERDA (7 cols)
-          html += `<div class="lg:col-span-7 space-y-8">`;
+        // =====================================================================
+        // VISTA CLIENTE (SIMPLE, SIN DESCRIPCIONES NI EXPLICACIONES)
+        // =====================================================================
+        if (state.activeView === 'client') {
+          html += `<main class="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">`;
 
-          // PASO 1: CATÁLOGO
-          html += `
-            <section>
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-full bg-[#D4AF37] text-[#0A0A10] text-xs font-extrabold inline-flex items-center justify-center">1</span>
-                  ${state.catalogCategory === 'membership' ? 'Elige tu Membresía Preferencial' : 'Elige tu Servicio'}
-                </h2>
+          if (state.bookingStep === 3 && state.confirmedBooking) {
+            const apt = state.confirmedBooking;
+            const isMem = apt.bookingType === 'membership';
+            html += `
+              <div class="max-w-lg mx-auto py-4">
+                <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+                  <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#D4AF37] via-[#3B82F6] to-[#D4AF37]"></div>
+                  <div class="text-center mb-6">
+                    <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center mx-auto mb-3 text-3xl">
+                      ${isMem ? '👑' : '✅'}
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
+                      ¡Listo, ${escapeHtml(apt.clientName.split(' ')[0])}!
+                    </h1>
+                  </div>
 
-                <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/15 self-start sm:self-auto">
-                  <button type="button" onclick="setCatalogCategory('service')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                    state.catalogCategory === 'service'
-                      ? 'bg-[#3B82F6] text-white shadow'
-                      : 'text-[#C0C0C8] hover:text-white'
-                  }">
-                    ✂ Servicios (${individualServices.length})
-                  </button>
-                  <button type="button" onclick="setCatalogCategory('membership')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                    state.catalogCategory === 'membership'
-                      ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#0A0A10] shadow'
-                      : 'text-[#D4AF37] hover:bg-[#D4AF37]/10'
-                  }">
-                    👑 Membresías · 10% OFF
-                  </button>
+                  <div class="bg-[#09090F] border border-white/10 rounded-2xl p-5 mb-6 space-y-3">
+                    <div class="flex items-center justify-between pb-3 border-b border-dashed border-white/15">
+                      <span class="text-xs text-[#C0C0C8] uppercase">Código</span>
+                      <span class="font-mono text-base font-extrabold px-3 py-1 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
+                        ${escapeHtml(apt.code)}
+                      </span>
+                    </div>
+                    <div class="flex justify-between text-xs sm:text-sm gap-3">
+                      <span class="text-[#C0C0C8]">Servicios:</span>
+                      <span class="font-bold text-white text-right">${escapeHtml(apt.serviceName)}</span>
+                    </div>
+                    ${apt.clientNotes ? `
+                      <div class="flex justify-between text-xs sm:text-sm gap-3">
+                        <span class="text-[#C0C0C8]">Detallanos lo que quieres:</span>
+                        <span class="font-medium text-white text-right">${escapeHtml(apt.clientNotes)}</span>
+                      </div>
+                    ` : ''}
+                    <div class="flex justify-between text-xs sm:text-sm gap-3">
+                      <span class="text-[#C0C0C8]">Fecha y Hora:</span>
+                      <span class="font-bold text-[#3B82F6] text-right">${formatDateSpanish(apt.date)} · ${minutesToTime(apt.startMinutes)}</span>
+                    </div>
+                    <div class="flex justify-between items-center pt-3 border-t border-white/10">
+                      <span class="text-xs sm:text-sm text-[#C0C0C8]">Total:</span>
+                      <div class="text-right">
+                        ${apt.regularPrice ? `<span class="block text-xs line-through text-[#C0C0C8]/60">${formatCOP(apt.regularPrice)}</span>` : ''}
+                        <span class="text-xl font-extrabold text-[#D4AF37]">${formatCOP(apt.price)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="space-y-3">
+                    <a href="${buildWhatsAppUrl(apt)}" target="_blank" rel="noopener noreferrer"
+                      class="w-full py-3.5 px-5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-[#09090F] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-lg shadow-[#25D366]/20">
+                      <span>Enviar por WhatsApp</span>
+                    </a>
+
+                    <button type="button" onclick="ui.copyBookingText()"
+                      class="w-full py-3 px-5 rounded-xl bg-[#1A1A26] hover:bg-white/10 text-white font-semibold text-xs sm:text-sm transition border border-white/15">
+                      Copiar Comprobante
+                    </button>
+
+                    <button type="button" onclick="ui.resetBooking()"
+                      class="w-full py-2.5 px-5 rounded-xl text-[#C0C0C8] hover:text-white font-semibold text-xs transition">
+                      ← Agendar otra cita
+                    </button>
+                  </div>
                 </div>
               </div>
-          `;
+            `;
+          } else {
+            html += `<div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">`;
+            html += `<div class="lg:col-span-7 space-y-6">`;
 
-          if (state.catalogCategory === 'membership') {
+            // 1. SERVICIOS Y MEMBRESÍAS (MULTI-SELECCIÓN SUMATORIA, SIN DESCRIPCIONES)
             html += `
-              <div class="mb-4 space-y-3">
-                <div class="p-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37]/15 via-[#1A1812] to-[#3B82F6]/10 border border-[#D4AF37]/30 text-xs text-[#F4F4F6] leading-relaxed">
-                  <strong class="text-[#D4AF37]">👑 Beneficio Club AgendaTÉ:</strong> Ahorra un <strong class="text-white">10% de descuento</strong> en paquetes mensuales de <strong class="text-white">Corte Básico</strong> o <strong class="text-white">Corte con Barba</strong> con <strong class="text-[#3B82F6]">atención preferencial sin esperas</strong>.
+              <section>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
+                  <h1 class="text-base sm:text-lg font-extrabold text-white">Servicios y Membresías</h1>
+
+                  <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/15 self-start sm:self-auto">
+                    <button type="button" onclick="ui.setCatalogCategory('service')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                      state.catalogCategory === 'service'
+                        ? 'bg-[#3B82F6] text-white shadow'
+                        : 'text-[#C0C0C8] hover:text-white'
+                    }">
+                      Servicios
+                    </button>
+                    <button type="button" onclick="ui.setCatalogCategory('membership')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                      state.catalogCategory === 'membership'
+                        ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#09090F] shadow'
+                        : 'text-[#D4AF37] hover:bg-[#D4AF37]/10'
+                    }">
+                      Membresías · 10% OFF
+                    </button>
+                  </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
+            `;
+
+            if (state.catalogCategory === 'membership') {
+              html += `
+                <div class="flex flex-wrap items-center gap-2 mb-3.5">
                   ${[
-                    { id: 'all', label: `Todas (${membershipPlans.length})` },
-                    { id: 'corte', label: 'Solo Corte Básico' },
-                    { id: 'corte-barba', label: 'Corte con Barba' }
+                    { id: 'all', label: 'Todas' },
+                    { id: 'corte', label: 'Solo Corte' },
+                    { id: 'corte-barba', label: 'Corte + Barba' }
                   ].map(sub => `
-                    <button type="button" onclick="setMembershipSubFilter('${sub.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    <button type="button" onclick="ui.setMembershipSubFilter('${sub.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
                       state.membershipSubFilter === sub.id
                         ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37]'
                         : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:text-white'
@@ -1267,697 +1489,611 @@
                     </button>
                   `).join('')}
                 </div>
-              </div>
-            `;
-          }
+              `;
+            }
 
-          html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">`;
-          displayedCatalog.forEach(srv => {
-            const isSelected = srv.id === selectedService?.id;
-            const isMem = srv.type === 'membership';
-            const savings = isMem && srv.regularPrice ? srv.regularPrice - srv.price : 0;
+            html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">`;
+            displayedCatalog.forEach(srv => {
+              const isSelected = state.selectedItemIds.includes(srv.id);
+              const isMem = srv.type === 'membership';
 
-            html += `
-              <button type="button" onclick="selectService('${srv.id}')" class="text-left p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                isSelected
-                  ? 'bg-gradient-to-br from-[#1A1812] to-[#12121B] border-[#D4AF37] shadow-lg shadow-[#D4AF37]/15'
-                  : 'bg-[#12121B] border-white/10 hover:border-white/25'
-              }">
-                <div>
-                  <div class="flex items-start justify-between gap-2 mb-2">
-                    <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
-                      isMem
-                        ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40'
-                        : srv.name.includes('Cerveza')
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : 'bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30'
-                    }">
-                      ${escapeHtml(srv.tag || 'Servicio')}
+              html += `
+                <button type="button" onclick="ui.toggleCatalogItem('${srv.id}')" class="text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                  isSelected
+                    ? 'bg-gradient-to-br from-[#1C1910] to-[#12121B] border-[#D4AF37] ring-1 ring-[#D4AF37]/40 shadow-lg shadow-[#D4AF37]/10'
+                    : 'bg-[#12121B] border-white/10 hover:border-white/25'
+                }">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs shrink-0 ${
+                      isSelected ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090F] font-extrabold' : 'border-white/25 text-transparent'
+                    }">✓</span>
+                    <h2 class="font-bold text-white text-sm truncate">${escapeHtml(srv.name)}</h2>
+                  </div>
+
+                  <div class="text-right shrink-0">
+                    ${isMem && srv.regularPrice ? `<span class="block text-[10px] line-through text-[#C0C0C8]/50">${formatCOP(srv.regularPrice)}</span>` : ''}
+                    <span class="text-sm sm:text-base font-extrabold ${isSelected ? 'text-[#D4AF37]' : 'text-white'}">
+                      ${formatCOP(srv.price)}${isMem ? '<span class="text-[10px] font-normal text-[#C0C0C8]">/mes</span>' : ''}
                     </span>
-
-                    <div class="text-right">
-                      ${isMem && srv.regularPrice ? `<span class="block text-[11px] line-through text-[#C0C0C8]/60">${formatCOP(srv.regularPrice)}</span>` : ''}
-                      <span class="text-base font-extrabold text-[#D4AF37]">
-                        ${formatCOP(srv.price)}${isMem ? '<span class="text-[10px] font-normal text-[#C0C0C8]">/mes</span>' : ''}
-                      </span>
-                    </div>
                   </div>
+                </button>
+              `;
+            });
+            html += `</div></section>`;
 
-                  <h3 class="font-bold text-white text-base">${escapeHtml(srv.name)}</h3>
-                  <p class="text-xs text-[#C0C0C8] mt-1 leading-relaxed">${escapeHtml(srv.description)}</p>
+            // 2. DÍA
+            html += `
+              <section>
+                <div class="flex items-center justify-between mb-3">
+                  <h2 class="text-base sm:text-lg font-extrabold text-white">Día</h2>
+                  <span class="text-xs font-semibold text-[#3B82F6]">${formatDateSpanish(state.selectedDate)}</span>
                 </div>
 
-                <div class="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-xs">
-                  ${isMem
-                    ? `<span class="text-emerald-400 font-bold">Ahorras ${formatCOP(savings)}</span>`
-                    : `<span class="text-[#C0C0C8]">⏱ ${srv.duration} min</span>`
-                  }
-                  <span class="font-semibold ${isSelected ? 'text-[#D4AF37]' : 'text-white/50'}">
-                    ${isSelected ? 'Seleccionado ✓' : 'Elegir →'}
-                  </span>
-                </div>
-              </button>
-            `;
-          });
-          html += `</div></section>`;
-
-          // ADICIONALES: CERVEZAS & MASCARILLA NEGRA
-          const selectedExtrasCount = getSelectedExtrasList().reduce((acc, e) => acc + e.qty, 0);
-          html += `
-            <section>
-              <div class="flex items-center justify-between mb-3.5">
-                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-full bg-[#3B82F6] text-white text-xs font-extrabold inline-flex items-center justify-center">+</span>
-                  Adicionales: Cervezas & Mascarilla Negra
-                </h2>
-                <span class="text-xs ${selectedExtrasCount > 0 ? 'text-[#D4AF37] font-bold' : 'text-[#C0C0C8]'}">
-                  ${selectedExtrasCount > 0 ? `${selectedExtrasCount} agregado(s)` : 'Opcional'}
-                </span>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                ${EXTRA_ADDONS.map(ext => {
-                  const qty = Number(state.selectedExtras[ext.id] || 0);
-                  const active = qty > 0;
-                  if (ext.category === 'beer') {
+                <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                  ${days14.map(day => {
+                    const active = day.iso === state.selectedDate;
                     return `
-                      <div class="p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                        active ? 'bg-gradient-to-br from-[#1A1812] to-[#12121B] border-[#D4AF37]' : 'bg-[#12121B] border-white/10'
+                      <button type="button" onclick="ui.selectDate('${day.iso}')" class="py-2.5 px-1 rounded-xl border text-center transition-all ${
+                        active
+                          ? 'bg-[#3B82F6] border-[#3B82F6] text-white shadow-lg shadow-[#3B82F6]/25'
+                          : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
                       }">
-                        <div>
-                          <div class="flex items-center gap-1.5">
-                            <span>${ext.icon}</span>
-                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">${ext.tag}</span>
-                          </div>
-                          <h3 class="font-bold text-white text-sm mt-1.5">${escapeHtml(ext.name)}</h3>
-                          <p class="text-[11px] text-[#C0C0C8]">${escapeHtml(ext.description)}</p>
-                          <div class="text-sm font-extrabold text-[#D4AF37] mt-1">${formatCOP(ext.price)}</div>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button type="button" onclick="toggleExtra('${ext.id}', -1)" ${qty === 0 ? 'disabled' : ''}
-                            class="w-8 h-8 rounded-lg border border-white/15 font-bold text-sm flex items-center justify-center ${qty === 0 ? 'text-white/25 cursor-not-allowed' : 'bg-[#0A0A10] text-white hover:border-[#D4AF37]'}">
-                            −
-                          </button>
-                          <span class="w-6 text-center text-sm font-extrabold ${active ? 'text-[#D4AF37]' : 'text-[#C0C0C8]'}">${qty}</span>
-                          <button type="button" onclick="toggleExtra('${ext.id}', 1)"
-                            class="w-8 h-8 rounded-lg bg-[#D4AF37] text-[#0A0A10] font-extrabold text-sm flex items-center justify-center hover:brightness-110">
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    `;
-                  }
-                  return `
-                    <button type="button" onclick="toggleExtra('${ext.id}')" class="text-left p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                      active ? 'bg-gradient-to-br from-[#1A1812] to-[#12121B] border-[#D4AF37] shadow-lg shadow-[#D4AF37]/10' : 'bg-[#12121B] border-white/10 hover:border-white/25'
-                    }">
-                      <div>
-                        <div class="flex items-center gap-1.5">
-                          <span>${ext.icon}</span>
-                          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${ext.id === 'ext-mask-vip' ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40' : 'bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30'}">${ext.tag}</span>
-                        </div>
-                        <h3 class="font-bold text-white text-sm mt-1.5">${escapeHtml(ext.name)}</h3>
-                        <p class="text-[11px] text-[#C0C0C8] mt-0.5">${escapeHtml(ext.description)}</p>
-                      </div>
-                      <div class="text-right shrink-0">
-                        <div class="text-sm font-extrabold text-[#D4AF37]">${formatCOP(ext.price)}</div>
-                        <div class="text-[11px] font-bold mt-1 ${active ? 'text-emerald-400' : 'text-white/50'}">${active ? 'Agregado ✓' : 'Agregar +'}</div>
-                      </div>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </section>
-
-            <!-- CATÁLOGO DE DESVANECIDOS (CABELLO Y BARBA) -->
-            <section>
-              <div class="flex items-center justify-between mb-3.5">
-                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-full bg-white/10 text-[#D4AF37] text-xs font-extrabold inline-flex items-center justify-center">✂</span>
-                  Estilos de Desvanecido (Cabello & Barba)
-                </h2>
-                <span class="text-xs text-[#C0C0C8]">Elige tu estilo (opcional)</span>
-              </div>
-
-              <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-5">
-                <div>
-                  <div class="text-xs font-bold uppercase tracking-wider text-[#D4AF37] mb-2.5">💈 Desvanecidos en Corte de Cabello</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    ${HAIR_FADES.map(f => {
-                      const picked = state.selectedHairFade === f.name;
-                      return `
-                        <button type="button" onclick="toggleHairFade('${escapeHtml(f.name)}')" class="text-left p-2.5 rounded-xl border transition-all ${
-                          picked ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white' : 'bg-[#0A0A10] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
-                        }">
-                          <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold ${picked ? 'text-[#D4AF37]' : 'text-white'}">${escapeHtml(f.name)}</span>
-                            <span class="text-[10px] font-bold ${picked ? 'text-[#D4AF37]' : 'text-white/40'}">${picked ? '✓' : 'Elegir'}</span>
-                          </div>
-                          <p class="text-[11px] text-[#C0C0C8]/80 mt-0.5">${escapeHtml(f.desc)}</p>
-                        </button>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-
-                <div class="pt-4 border-t border-white/10">
-                  <div class="text-xs font-bold uppercase tracking-wider text-[#3B82F6] mb-2.5">🧔 Desvanecidos y Estilos en Barba</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    ${BEARD_FADES.map(f => {
-                      const picked = state.selectedBeardFade === f.name;
-                      return `
-                        <button type="button" onclick="toggleBeardFade('${escapeHtml(f.name)}')" class="text-left p-2.5 rounded-xl border transition-all ${
-                          picked ? 'bg-[#3B82F6]/15 border-[#3B82F6] text-white' : 'bg-[#0A0A10] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
-                        }">
-                          <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold ${picked ? 'text-[#3B82F6]' : 'text-white'}">${escapeHtml(f.name)}</span>
-                            <span class="text-[10px] font-bold ${picked ? 'text-[#3B82F6]' : 'text-white/40'}">${picked ? '✓' : 'Elegir'}</span>
-                          </div>
-                          <p class="text-[11px] text-[#C0C0C8]/80 mt-0.5">${escapeHtml(f.desc)}</p>
-                        </button>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              </div>
-            </section>
-          `;
-
-          // PASO 2: FECHA
-          html += `
-            <section>
-              <div class="flex items-center justify-between mb-3.5">
-                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-full bg-[#D4AF37] text-[#0A0A10] text-xs font-extrabold inline-flex items-center justify-center">2</span>
-                  Selecciona el Día
-                </h2>
-                <span class="text-xs text-[#C0C0C8]">${formatDateSpanish(state.selectedDate)}</span>
-              </div>
-
-              <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
-                ${days14.map(day => {
-                  const active = day.iso === state.selectedDate;
-                  return `
-                    <button type="button" onclick="selectDate('${day.iso}')" class="py-2.5 px-1.5 rounded-xl border text-center transition-all ${
-                      active
-                        ? 'bg-[#3B82F6] border-[#3B82F6] text-white shadow-lg shadow-[#3B82F6]/25'
-                        : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
-                    }">
-                      <div class="text-[10px] uppercase font-bold">${day.dayName}</div>
-                      <div class="text-lg font-extrabold leading-tight my-0.5 text-white">${day.dayNumber}</div>
-                      <div class="text-[10px] opacity-80">${day.monthName}</div>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </section>
-          `;
-
-          // PASO 3: HORARIOS
-          html += `
-            <section>
-              <div class="flex items-center justify-between mb-3.5">
-                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-full bg-[#D4AF37] text-[#0A0A10] text-xs font-extrabold inline-flex items-center justify-center">3</span>
-                  Horarios Libres
-                </h2>
-                <span class="text-xs font-medium text-emerald-400">${slots.length} espacios disponibles</span>
-              </div>
-
-              ${slots.length === 0 ? `
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-6 text-center">
-                  <p class="font-semibold text-white text-sm">No hay turnos libres para este día</p>
-                  <p class="text-xs text-[#C0C0C8] mt-1">Selecciona otro día en el calendario.</p>
-                </div>
-              ` : `
-                <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                  ${slots.map(slot => {
-                    const isPicked = slot.startMinutes === state.selectedStartMin;
-                    return `
-                      <button type="button" onclick="selectSlot(${slot.startMinutes})" class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all ${
-                        isPicked
-                          ? 'bg-[#D4AF37] border-[#D4AF37] text-[#0A0A10] shadow-md scale-[1.02]'
-                          : 'bg-[#12121B] border-white/10 text-white hover:border-[#D4AF37]/60 hover:text-[#D4AF37]'
-                      }">
-                        ${slot.label}
+                        <div class="text-[10px] uppercase font-bold">${day.dayName}</div>
+                        <div class="text-base sm:text-lg font-extrabold leading-tight my-0.5 text-white">${day.dayNumber}</div>
+                        <div class="text-[10px] opacity-80">${day.monthName}</div>
                       </button>
                     `;
                   }).join('')}
                 </div>
-              `}
-            </section>
+              </section>
+            `;
+
+            // 3. HORA
+            html += `
+              <section>
+                <div class="flex items-center justify-between mb-3">
+                  <h2 class="text-base sm:text-lg font-extrabold text-white">Hora</h2>
+                  <span class="text-xs font-semibold text-emerald-400">${slots.length} disponibles</span>
+                </div>
+
+                ${slots.length === 0 ? `
+                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-6 text-center">
+                    <p class="font-semibold text-white text-sm">Sin horarios este día</p>
+                  </div>
+                ` : `
+                  <div class="space-y-4">
+                    ${morningSlots.length > 0 ? `
+                      <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Mañana</div>
+                        ${renderSlotGrid(morningSlots)}
+                      </div>
+                    ` : ''}
+                    ${afternoonSlots.length > 0 ? `
+                      <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Tarde</div>
+                        ${renderSlotGrid(afternoonSlots)}
+                      </div>
+                    ` : ''}
+                    ${eveningSlots.length > 0 ? `
+                      <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Noche</div>
+                        ${renderSlotGrid(eveningSlots)}
+                      </div>
+                    ` : ''}
+                  </div>
+                `}
+              </section>
+            `;
+
+            html += `</div>`; // Fin columna izquierda
+
+            // COLUMNA DERECHA: ÁREA DE RESERVA CON SUMATORIA Y "DETALLANOS LO QUE QUIERES"
+            const canSubmit = summary.items.length > 0 && state.selectedStartMin !== null;
+            html += `
+              <div class="lg:col-span-5 lg:sticky lg:top-20">
+                <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
+                  <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#3B82F6] to-[#D4AF37]"></div>
+
+                  <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-white/10">
+                    <h2 class="text-lg font-extrabold text-white">Tu Reserva</h2>
+                    <span class="text-xs font-bold text-[#D4AF37]">${summary.items.length} seleccionado(s)</span>
+                  </div>
+
+                  <div class="space-y-2.5 bg-[#09090F] border border-white/10 rounded-2xl p-4 mb-5">
+                    ${summary.items.length === 0 ? `
+                      <p class="text-xs text-amber-400 font-semibold">Elige uno o más servicios para sumar.</p>
+                    ` : `
+                      <div class="space-y-2">
+                        ${summary.items.map(item => `
+                          <div class="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                            <span class="font-semibold text-white truncate">${escapeHtml(item.name)}</span>
+                            <div class="flex items-center gap-2 shrink-0">
+                              <span class="font-bold text-[#D4AF37]">${formatCOP(item.price)}</span>
+                              <button type="button" onclick="ui.removeSelectedItem('${item.id}')" title="Quitar"
+                                class="w-5 h-5 rounded-md bg-white/5 hover:bg-red-500/20 text-[#C0C0C8] hover:text-red-300 text-xs flex items-center justify-center">×</button>
+                            </div>
+                          </div>
+                        `).join('')}
+                      </div>
+                    `}
+
+                    <div class="flex items-center justify-between pt-2.5 border-t border-white/10">
+                      <span class="text-xs font-bold text-[#C0C0C8] uppercase">Total</span>
+                      <div class="text-right">
+                        ${summary.totalRegularPrice ? `<span class="block text-[11px] line-through text-[#C0C0C8]/50">${formatCOP(summary.totalRegularPrice)}</span>` : ''}
+                        <span class="text-lg font-extrabold text-[#D4AF37]">${formatCOP(summary.totalPrice)}</span>
+                      </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 pt-2.5 border-t border-white/10 text-xs">
+                      <div>
+                        <span class="text-[#C0C0C8] block">Día</span>
+                        <span class="font-bold text-white mt-0.5 block">${formatDateSpanish(state.selectedDate)}</span>
+                      </div>
+                      <div>
+                        <span class="text-[#C0C0C8] block">Hora</span>
+                        <span class="font-bold mt-0.5 block ${state.selectedStartMin !== null ? 'text-[#3B82F6]' : 'text-amber-400'}">
+                          ${state.selectedStartMin !== null ? minutesToTime(state.selectedStartMin) : 'Elige una hora'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <form onsubmit="ui.submitBooking(event)" class="space-y-3.5">
+                    <div>
+                      <label class="block text-xs font-semibold text-[#C0C0C8] mb-1">Tu Nombre *</label>
+                      <input type="text" required placeholder="Ej. Carlos Mejía"
+                        value="${escapeHtml(state.clientName)}"
+                        oninput="ui.updateClientField('clientName', this.value)"
+                        class="w-full px-4 py-3 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37]" />
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-semibold text-[#C0C0C8] mb-1">Tu WhatsApp *</label>
+                      <input type="tel" required placeholder="Ej. 300 123 4567"
+                        value="${escapeHtml(state.clientPhone)}"
+                        oninput="ui.updateClientField('clientPhone', this.value)"
+                        class="w-full px-4 py-3 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37]" />
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-[#D4AF37] mb-1">Detallanos lo que quieres</label>
+                      <textarea rows="3" placeholder="Escribe aquí lo que deseas..."
+                        oninput="ui.updateClientField('clientNotes', this.value)"
+                        class="w-full px-4 py-3 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37] resize-none">${escapeHtml(state.clientNotes)}</textarea>
+                    </div>
+
+                    ${state.bookingError ? `
+                      <div class="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-medium">
+                        ⚠️ ${escapeHtml(state.bookingError)}
+                      </div>
+                    ` : ''}
+
+                    <button type="submit" ${canSubmit ? '' : 'disabled'}
+                      class="w-full py-3.5 px-5 rounded-xl font-extrabold text-sm sm:text-base transition-all ${
+                        canSubmit
+                          ? 'bg-gradient-to-r from-[#D4AF37] via-[#E5C158] to-[#B89225] text-[#09090F] hover:brightness-110 shadow-xl shadow-[#D4AF37]/20 cursor-pointer'
+                          : 'bg-white/10 text-white/40 cursor-not-allowed'
+                      }">
+                      ${canSubmit ? `Confirmar Cita · ${formatCOP(summary.totalPrice)} →` : 'Elige servicio y hora'}
+                    </button>
+                  </form>
+                </div>
+              </div>
+            `;
+
+            html += `</div>`;
+          }
+
+          html += `</main>`;
+        }
+
+        // =====================================================================
+        // VISTA PANEL ADMIN (SEGURIDAD REFORZADA + EXCEL AUTOMÁTICO)
+        // =====================================================================
+        if (state.activeView === 'admin' && state.isAdminUnlocked) {
+          const filteredApts = state.appointments
+            .filter(a => (state.adminDateFilter ? a.date === state.adminDateFilter : true))
+            .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.startMinutes - b.startMinutes));
+
+          html += `
+            <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <div>
+                  <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
+                    Panel de Control <span class="text-[#D4AF37]">AcicalaTÉ</span>
+                  </h1>
+                  <p class="text-xs text-[#C0C0C8] mt-0.5">Sesión protegida · Bloqueo automático por inactividad (15 min)</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="ui.downloadExcel()" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300">
+                    📊 Exportar Excel
+                  </button>
+                  <button type="button" onclick="ui.copyClientLink()" class="px-3 py-2 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37]">
+                    Copiar Link Clientes
+                  </button>
+                  <button type="button" onclick="ui.openChangePin()" class="px-3 py-2 rounded-xl bg-[#12121B] hover:bg-white/10 border border-white/15 text-xs font-semibold text-[#C0C0C8]">
+                    Cambiar PIN
+                  </button>
+                  <button type="button" onclick="ui.lockAdmin()" class="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold text-red-300">
+                    Bloquear
+                  </button>
+                </div>
+              </div>
+
+              <!-- KPIs -->
+              <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5 mb-8">
+                <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-2xl p-4">
+                  <span class="text-xs text-[#C0C0C8]">Caja Hoy</span>
+                  <div class="text-xl sm:text-2xl font-extrabold text-[#D4AF37] mt-1">${formatCOP(todayRev)}</div>
+                </div>
+                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
+                  <span class="text-xs text-[#C0C0C8]">Ingresos del Mes</span>
+                  <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${formatCOP(monthRev)}</div>
+                </div>
+                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 col-span-2 lg:col-span-1">
+                  <span class="text-xs text-[#C0C0C8]">Citas Activas Hoy</span>
+                  <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${todayActiveCount}</div>
+                </div>
+              </div>
+
+              <!-- TABS -->
+              <div class="flex overflow-x-auto gap-2 pb-2 mb-6 border-b border-white/10">
+                ${[
+                  { id: 'agenda', label: 'Agenda & Caja' },
+                  { id: 'blocks', label: 'Bloqueos Horario' },
+                  { id: 'services', label: 'Servicios & Precios' },
+                  { id: 'crm', label: 'Clientes (CRM)' },
+                  { id: 'excel', label: 'Excel Automático' }
+                ].map(t => `
+                  <button type="button" onclick="ui.setAdminTab('${t.id}')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
+                    state.adminTab === t.id ? 'bg-[#D4AF37] text-[#09090F]' : 'bg-[#12121B] text-[#C0C0C8] border border-white/10'
+                  }">
+                    ${t.label}
+                  </button>
+                `).join('')}
+              </div>
           `;
 
-          html += `</div>`; // Fin Columna Izquierda
-
-          // COLUMNA DERECHA (5 cols): RESUMEN Y FORMULARIO
-          const isMemSel = selectedService?.type === 'membership';
-          const selectedExtrasList = getSelectedExtrasList();
-          const extrasTotal = selectedExtrasList.reduce((acc, ex) => acc + ex.subtotal, 0);
-          const grandTotal = (selectedService?.price || 0) + extrasTotal;
-          const grandRegular = selectedService?.regularPrice ? selectedService.regularPrice + extrasTotal : null;
-          html += `
-            <div class="lg:col-span-5 lg:sticky lg:top-24">
-              <div class="bg-[#12121B] border border-white/15 rounded-3xl p-5 sm:p-6 shadow-2xl">
-                <div class="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
-                  <div>
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
-                      ${isMemSel ? 'Membresía VIP' : 'Resumen de Reserva'}
-                    </span>
-                    <h3 class="text-lg font-extrabold text-white mt-0.5">
-                      ${isMemSel ? 'Tu Plan Preferencial' : 'Tu Cita Personal'}
-                    </h3>
+          if (state.adminTab === 'agenda') {
+            html += `
+              <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-[#12121B] p-4 rounded-2xl border border-white/10">
+                  <div class="flex items-center gap-3">
+                    <label class="text-xs font-semibold text-[#C0C0C8]">Día:</label>
+                    <input type="date" value="${state.adminDateFilter}" onchange="ui.setAdminDateFilter(this.value)"
+                      class="px-3 py-1.5 rounded-lg bg-[#09090F] border border-white/15 text-xs text-white" />
+                    ${state.adminDateFilter ? `<button type="button" onclick="ui.setAdminDateFilter('')" class="text-xs text-[#3B82F6] hover:underline">Ver todas</button>` : ''}
                   </div>
-                  <span class="text-2xl">${isMemSel ? '👑' : '🛡️'}</span>
+                  <span class="text-xs text-[#C0C0C8]">${filteredApts.length} reservas</span>
                 </div>
 
-                <div class="space-y-3 bg-[#0A0A10] border border-white/10 rounded-2xl p-4 mb-5">
-                  <div class="flex items-start justify-between gap-2">
+                ${filteredApts.length === 0 ? `
+                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-10 text-center text-sm text-[#C0C0C8]">
+                    No hay citas registradas para esta fecha.
+                  </div>
+                ` : filteredApts.map(apt => `
+                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
-                      <p class="text-xs text-[#C0C0C8]">Selección</p>
-                      <p class="text-sm font-bold text-white mt-0.5">${escapeHtml(selectedService?.name)}</p>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono text-xs text-[#D4AF37] font-bold">${escapeHtml(apt.code)}</span>
+                        <h3 class="font-bold text-white text-base">${escapeHtml(apt.clientName)}</h3>
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white">${escapeHtml(apt.status)}</span>
+                        ${apt.paymentMethod ? `<span class="text-xs px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37]">${escapeHtml(apt.paymentMethod)}</span>` : ''}
+                      </div>
+                      <p class="text-xs text-[#C0C0C8] mt-1">
+                        ${apt.date} · ${minutesToTime(apt.startMinutes)} · <strong class="text-white">${escapeHtml(apt.serviceName)}</strong> · <span class="text-[#D4AF37] font-bold">${formatCOP(apt.price)}</span>
+                      </p>
+                      ${apt.clientNotes ? `
+                        <p class="text-xs text-amber-200/90 mt-1 bg-[#09090F] border border-white/10 rounded-lg px-2.5 py-1.5 inline-block">
+                          📝 ${escapeHtml(apt.clientNotes)}
+                        </p>
+                      ` : ''}
+                      <div>
+                        <a href="https://api.whatsapp.com/send?phone=${formatPhoneForWa(apt.clientPhone)}&text=${encodeURIComponent(`Hola ${apt.clientName}, te recordamos tu cita en AcicalaTÉ (${apt.date} a las ${minutesToTime(apt.startMinutes)}).`)}"
+                          target="_blank" rel="noopener noreferrer" class="inline-block mt-1.5 text-xs text-[#25D366] font-semibold hover:underline">
+                          Recordar por WhatsApp (${escapeHtml(apt.clientPhone)})
+                        </a>
+                      </div>
                     </div>
-                    <div class="text-right">
-                      ${selectedService?.regularPrice ? `<span class="block text-[11px] line-through text-[#C0C0C8]/60">${formatCOP(selectedService.regularPrice)}</span>` : ''}
-                      <span class="text-sm font-extrabold text-[#D4AF37]">${formatCOP(selectedService?.price)}</span>
+
+                    <div class="flex flex-wrap gap-2">
+                      ${apt.status !== 'Completada' ? `
+                        <button type="button" onclick="ui.openPaymentModal('${apt.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-[#09090F] font-extrabold text-xs">
+                          Completar y Cobrar
+                        </button>
+                      ` : ''}
+                      ${apt.status === 'Pendiente' ? `
+                        <button type="button" onclick="ui.changeAptStatus('${apt.id}', 'Cancelada')" class="px-3 py-2 rounded-xl bg-red-500/15 text-red-300 text-xs font-semibold">
+                          Cancelar
+                        </button>
+                      ` : ''}
                     </div>
                   </div>
+                `).join('')}
+              </div>
+            `;
+          }
 
-                  ${(state.selectedHairFade || state.selectedBeardFade) ? `
-                    <div class="pt-2.5 border-t border-white/10 space-y-1 text-xs">
-                      ${state.selectedHairFade ? `<div><span class="text-[#C0C0C8]">Cabello:</span> <strong class="text-white">${escapeHtml(state.selectedHairFade)}</strong></div>` : ''}
-                      ${state.selectedBeardFade ? `<div><span class="text-[#C0C0C8]">Barba:</span> <strong class="text-white">${escapeHtml(state.selectedBeardFade)}</strong></div>` : ''}
+          if (state.adminTab === 'blocks') {
+            const blockHourOptions = [];
+            for (let m = WORK_START_MIN; m <= WORK_END_WEEKDAY_MIN; m += SLOT_STEP_MIN) {
+              blockHourOptions.push(m);
+            }
+            html += `
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <form onsubmit="ui.addBlock(event)" class="lg:col-span-5 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
+                  <h2 class="text-lg font-bold text-white">Bloquear Horario</h2>
+                  <input id="blk-date" type="date" value="${state.blockDate}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  <label class="flex items-center gap-2 text-xs text-white cursor-pointer">
+                    <input id="blk-fullday" type="checkbox" ${state.blockFullDay ? 'checked' : ''} onchange="ui.toggleBlockFullDay(this.checked)" />
+                    Bloquear todo el día
+                  </label>
+                  ${!state.blockFullDay ? `
+                    <div class="grid grid-cols-2 gap-2">
+                      <div>
+                        <label class="block text-[11px] text-[#C0C0C8] mb-1">Desde</label>
+                        <select id="blk-start" class="w-full px-3 py-2 rounded-xl bg-[#09090F] border border-white/15 text-xs text-white">
+                          ${blockHourOptions.slice(0, -1).map(m => `<option value="${m}" ${m === state.blockStartHour ? 'selected' : ''}>${minutesToTime(m)}</option>`).join('')}
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-[11px] text-[#C0C0C8] mb-1">Hasta</label>
+                        <select id="blk-end" class="w-full px-3 py-2 rounded-xl bg-[#09090F] border border-white/15 text-xs text-white">
+                          ${blockHourOptions.slice(1).map(m => `<option value="${m}" ${m === state.blockEndHour ? 'selected' : ''}>${minutesToTime(m)}</option>`).join('')}
+                        </select>
+                      </div>
                     </div>
                   ` : ''}
+                  <input id="blk-reason" type="text" value="${escapeHtml(state.blockReason)}" placeholder="Motivo..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  <button type="submit" class="w-full py-3 rounded-xl bg-[#3B82F6] text-white font-bold text-sm">Guardar Bloqueo</button>
+                </form>
 
-                  ${selectedExtrasList.length > 0 ? `
-                    <div class="pt-2.5 border-t border-white/10 space-y-1.5 text-xs">
-                      <span class="text-[#C0C0C8] block">Adicionales</span>
-                      ${selectedExtrasList.map(ex => `
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="text-white">${ex.icon} ${ex.qty > 1 ? ex.qty + 'x ' : ''}${escapeHtml(ex.name)}</span>
-                          <span class="font-bold text-[#D4AF37]">${formatCOP(ex.subtotal)}</span>
-                        </div>
-                      `).join('')}
+                <div class="lg:col-span-7 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-3">
+                  <h2 class="text-lg font-bold text-white">Bloqueos Activos</h2>
+                  ${state.blocks.length === 0 ? `<p class="text-xs text-[#C0C0C8]">Sin bloqueos activos.</p>` : state.blocks.map(b => `
+                    <div class="bg-[#09090F] p-3.5 rounded-xl flex justify-between items-center">
+                      <span class="text-xs text-white">${b.date} · ${b.fullDay ? 'Día completo' : `${minutesToTime(b.startMinutes)} - ${minutesToTime(b.endMinutes)}`} (${escapeHtml(b.reason)})</span>
+                      <button type="button" onclick="ui.deleteBlock('${b.id}')" class="text-xs text-red-400 font-bold">Eliminar</button>
                     </div>
-                  ` : ''}
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }
 
-                  <div class="grid grid-cols-2 gap-3 pt-3 border-t border-white/10 text-xs">
-                    <div>
-                      <span class="text-[#C0C0C8] block">Fecha</span>
-                      <span class="font-bold text-white mt-0.5 block">${formatDateSpanish(state.selectedDate)}</span>
+          if (state.adminTab === 'services') {
+            html += `
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <form onsubmit="ui.saveServiceItem(event)" class="lg:col-span-5 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
+                  <h2 class="text-lg font-bold text-white">${state.editingServiceId ? 'Editar Ítem' : 'Nuevo Servicio / Membresía'}</h2>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="ui.setSrvFormType('service')" class="py-2 rounded-xl text-xs font-bold ${state.srvFormType === 'service' ? 'bg-[#3B82F6] text-white' : 'bg-[#09090F] text-[#C0C0C8]'}">Servicio</button>
+                    <button type="button" onclick="ui.setSrvFormType('membership')" class="py-2 rounded-xl text-xs font-bold ${state.srvFormType === 'membership' ? 'bg-[#D4AF37] text-[#09090F]' : 'bg-[#09090F] text-[#C0C0C8]'}">Membresía</button>
+                  </div>
+                  <input id="srv-name" type="text" required placeholder="Nombre" value="${escapeHtml(state.srvFormName)}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  ${state.srvFormType === 'membership' ? `<input id="srv-reg-price" type="number" placeholder="Precio normal sin DTO" value="${state.srvFormRegularPrice}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />` : ''}
+                  <div class="grid grid-cols-2 gap-2">
+                    <input id="srv-price" type="number" required placeholder="Precio COP" value="${state.srvFormPrice}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                    <input id="srv-duration" type="number" required placeholder="Minutos" value="${state.srvFormDuration}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  </div>
+                  <button type="submit" class="w-full py-3 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-sm">Guardar en Catálogo</button>
+                  ${state.editingServiceId ? `<button type="button" onclick="ui.cancelEditService()" class="w-full py-2.5 rounded-xl border border-white/15 text-xs text-[#C0C0C8]">Cancelar edición</button>` : ''}
+                </form>
+
+                <div class="lg:col-span-7 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-2.5">
+                  <h2 class="text-lg font-bold text-white mb-2">Catálogo (${state.services.length})</h2>
+                  ${state.services.map(s => `
+                    <div class="bg-[#09090F] p-3.5 rounded-xl flex items-center justify-between gap-3">
+                      <div>
+                        <span class="font-bold text-sm text-white">${escapeHtml(s.name)}</span>
+                        <span class="ml-2 text-xs text-[#D4AF37] font-extrabold">${formatCOP(s.price)}</span>
+                        <span class="ml-2 text-xs text-[#C0C0C8]">(${s.duration}m)</span>
+                      </div>
+                      <div class="flex gap-2">
+                        <button type="button" onclick="ui.editServiceItem('${s.id}')" class="text-xs text-[#3B82F6] font-bold">Editar</button>
+                        <button type="button" onclick="ui.deleteServiceItem('${s.id}')" class="text-xs text-red-400 font-bold">Borrar</button>
+                      </div>
                     </div>
-                    <div>
-                      <span class="text-[#C0C0C8] block">Hora</span>
-                      <span class="font-bold mt-0.5 block ${state.selectedStartMin !== null ? 'text-[#3B82F6]' : 'text-amber-400'}">
-                        ${state.selectedStartMin !== null ? minutesToTime(state.selectedStartMin) : 'Elige una hora ↑'}
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }
+
+          if (state.adminTab === 'crm') {
+            const map = new Map();
+            state.appointments.forEach(a => {
+              const key = a.clientPhone || a.clientName.toLowerCase();
+              if (!map.has(key)) map.set(key, { name: a.clientName, phone: a.clientPhone, totalSpent: 0, visits: 0 });
+              const item = map.get(key);
+              item.visits += 1;
+              if (a.status === 'Completada') item.totalSpent += Number(a.price) || 0;
+            });
+            const clients = Array.from(map.values()).filter(c =>
+              !state.crmSearch || c.name.toLowerCase().includes(state.crmSearch.toLowerCase()) || c.phone.includes(state.crmSearch)
+            );
+
+            html += `
+              <div class="bg-[#12121B] border border-white/10 rounded-3xl p-6">
+                <input id="crm-search-input" type="text" placeholder="Buscar cliente..." value="${escapeHtml(state.crmSearch)}" oninput="ui.setCrmSearch(this.value)"
+                  class="w-full sm:w-72 mb-4 px-4 py-2 rounded-xl bg-[#09090F] border border-white/15 text-xs text-white" />
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  ${clients.length === 0 ? `<p class="text-xs text-[#C0C0C8]">Aún no hay clientes registrados.</p>` : clients.map(c => `
+                    <div class="bg-[#09090F] p-4 rounded-2xl border border-white/10">
+                      <div class="font-bold text-white">${escapeHtml(c.name)}</div>
+                      <div class="text-xs text-[#C0C0C8] mt-1">${escapeHtml(c.phone)} · ${c.visits} citas</div>
+                      <div class="text-xs text-[#D4AF37] font-bold mt-2">${formatCOP(c.totalSpent)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }
+
+          if (state.adminTab === 'excel') {
+            html += `
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
+                  <h2 class="text-lg font-bold text-white">Excel en Escritorio (${EXCEL_FILENAME})</h2>
+                  <div class="bg-[#09090F] border border-white/10 rounded-2xl p-4 space-y-2 text-xs">
+                    <div class="flex justify-between">
+                      <span class="text-[#C0C0C8]">Sincronizador Local (PC):</span>
+                      <span class="font-bold ${state.bridgeOnline ? 'text-emerald-400' : 'text-amber-400'}">
+                        ${state.bridgeOnline ? '● Activo (Automático)' : '○ Inactivo'}
                       </span>
                     </div>
+                    <div class="flex justify-between">
+                      <span class="text-[#C0C0C8]">Archivo Vinculado en Navegador:</span>
+                      <span class="font-bold ${state.desktopExcelHandle ? 'text-emerald-400' : 'text-[#C0C0C8]'}">
+                        ${state.desktopExcelHandle ? `● ${escapeHtml(state.desktopExcelHandle.name)}` : 'No vinculado'}
+                      </span>
+                    </div>
+                    ${state.lastExcelSyncAt ? `
+                      <div class="flex justify-between">
+                        <span class="text-[#C0C0C8]">Última sincronización:</span>
+                        <span class="text-white">${new Date(state.lastExcelSyncAt).toLocaleTimeString('es-CO')}</span>
+                      </div>
+                    ` : ''}
                   </div>
 
-                  <div class="flex items-center justify-between pt-3 border-t border-white/10">
-                    <span class="text-xs font-semibold text-[#C0C0C8]">Total a pagar</span>
-                    <div class="text-right">
-                      ${grandRegular ? `<span class="block text-[11px] line-through text-[#C0C0C8]/60">${formatCOP(grandRegular)}</span>` : ''}
-                      <span class="text-lg font-extrabold text-[#D4AF37]">${formatCOP(grandTotal)}</span>
-                    </div>
+                  <div class="flex flex-wrap gap-2.5">
+                    <button type="button" onclick="ui.linkDesktopExcel()" class="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs">
+                      Vincular ${EXCEL_FILENAME}
+                    </button>
+                    <button type="button" onclick="ui.syncExcelNow()" class="px-4 py-2.5 rounded-xl bg-[#3B82F6] text-white font-bold text-xs">
+                      Sincronizar Ahora
+                    </button>
+                    <button type="button" onclick="ui.downloadExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold text-xs">
+                      Descargar .xlsx
+                    </button>
+                    ${state.desktopExcelHandle ? `
+                      <button type="button" onclick="ui.unlinkDesktopExcel()" class="px-3 py-2.5 rounded-xl border border-white/15 text-xs text-[#C0C0C8]">
+                        Desvincular
+                      </button>
+                    ` : ''}
                   </div>
                 </div>
 
-                <form onsubmit="submitBooking(event)" class="space-y-4">
-                  <div>
-                    <label class="block text-xs font-semibold text-[#C0C0C8] mb-1.5">Tu Nombre Completo *</label>
-                    <input type="text" required placeholder="Ej. Carlos Andrés Mejía"
-                      value="${escapeHtml(state.clientName)}"
-                      oninput="updateClientField('clientName', this.value)"
-                      class="w-full px-4 py-3 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37]" />
+                <div class="bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
+                  <h2 class="text-lg font-bold text-white">Sincronización Remota (Opcional)</h2>
+                  <p class="text-xs text-[#C0C0C8]">
+                    Si deseas que las citas hechas desde el celular de los clientes también se envíen a Google Sheets o a un webhook sin abrir el enlace de WhatsApp, pega aquí la URL del webhook:
+                  </p>
+                  <form onsubmit="ui.saveWebhookUrl(event)" class="space-y-3">
+                    <input id="excel-webhook-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+                      value="${escapeHtml(state.excelWebhookUrl)}"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-xs text-white" />
+                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs">
+                      Guardar Webhook
+                    </button>
+                  </form>
+                </div>
+              </div>
+            `;
+          }
+
+          html += `</main>`;
+        }
+
+        // MODAL COBRO
+        if (state.paymentModalAptId) {
+          const apt = state.appointments.find(a => a.id === state.paymentModalAptId);
+          if (apt) {
+            html += `
+              <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+                <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-md w-full p-6">
+                  <h3 class="text-xl font-extrabold text-white">Registrar Cobro</h3>
+                  <p class="text-xs text-[#C0C0C8] mt-1">${escapeHtml(apt.clientName)} · ${formatCOP(apt.price)}</p>
+                  <div class="space-y-2 my-5">
+                    ${['Efectivo', 'Transferencia / Nequi', 'Tarjeta'].map(m => `
+                      <button type="button" onclick="ui.selectPayMethod('${m}')" class="w-full p-3 rounded-xl border text-left text-sm font-bold ${
+                        state.selectedPaymentMethod === m ? 'border-[#D4AF37] text-[#D4AF37]' : 'border-white/10 text-white'
+                      }">
+                        ${m}
+                      </button>
+                    `).join('')}
                   </div>
-
-                  <div>
-                    <label class="block text-xs font-semibold text-[#C0C0C8] mb-1.5">Tu WhatsApp *</label>
-                    <input type="tel" required placeholder="Ej. 300 123 4567"
-                      value="${escapeHtml(state.clientPhone)}"
-                      oninput="updateClientField('clientPhone', this.value)"
-                      class="w-full px-4 py-3 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37]" />
+                  <div class="flex gap-3">
+                    <button type="button" onclick="ui.closePaymentModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
+                    <button type="button" onclick="ui.confirmPayment()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-[#09090F] font-extrabold text-xs">Confirmar</button>
                   </div>
+                </div>
+              </div>
+            `;
+          }
+        }
 
-                  ${state.bookingError ? `
-                    <div class="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-medium">
-                      ⚠️ ${escapeHtml(state.bookingError)}
-                    </div>
-                  ` : ''}
-
-                  <button type="submit" ${state.selectedStartMin === null ? 'disabled' : ''}
-                    class="w-full py-3.5 px-5 rounded-xl font-extrabold text-sm sm:text-base transition-all ${
-                      state.selectedStartMin !== null
-                        ? 'bg-gradient-to-r from-[#D4AF37] via-[#E5C158] to-[#B89225] text-[#0A0A10] hover:brightness-110 shadow-xl shadow-[#D4AF37]/20 cursor-pointer'
-                        : 'bg-white/10 text-white/40 cursor-not-allowed'
-                    }">
-                    ${state.selectedStartMin !== null
-                      ? (isMemSel ? 'Adquirir Membresía VIP →' : 'Confirmar Reserva Ahora →')
-                      : 'Selecciona un Horario'}
-                  </button>
+        // MODAL PIN ADMIN (SIN MOSTRAR CLAVE POR DEFECTO, CON BLOQUEO POR INTENTOS)
+        if (state.showPinModal) {
+          const lock = getLockState();
+          const remainingLockSec = lock.lockUntil > Date.now() ? Math.ceil((lock.lockUntil - Date.now()) / 1000) : 0;
+          html += `
+            <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6">
+                <h3 class="text-lg font-extrabold text-white text-center">Acceso Admin</h3>
+                <p class="text-xs text-[#C0C0C8] text-center mt-1">Ingresa tu clave de administrador</p>
+                <form onsubmit="ui.submitPin(event)" class="mt-4 space-y-4">
+                  <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••" ${remainingLockSec > 0 ? 'disabled' : ''}
+                    class="w-full py-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-xl tracking-[0.4em] font-extrabold text-white" />
+                  ${remainingLockSec > 0
+                    ? `<p class="text-xs text-red-400 text-center font-semibold">Bloqueado por seguridad. Intenta en ${remainingLockSec}s.</p>`
+                    : (state.pinError ? `<p class="text-xs text-red-400 text-center">${escapeHtml(state.pinError)}</p>` : '')
+                  }
+                  <div class="flex gap-2">
+                    <button type="button" onclick="ui.closePinModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
+                    <button type="submit" ${remainingLockSec > 0 ? 'disabled' : ''} class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs disabled:opacity-40">Entrar</button>
+                  </div>
                 </form>
               </div>
             </div>
           `;
-
-          html += `</div>`; // Fin Grid
         }
 
-        html += `</main>`;
-      }
-
-      // =======================================================================
-      // VISTA PANEL ADMIN
-      // =======================================================================
-      if (state.activeView === 'admin') {
-        const filteredApts = state.appointments
-          .filter(a => (state.adminDateFilter ? a.date === state.adminDateFilter : true))
-          .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.startMinutes - b.startMinutes));
-
-        html += `
-          <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-              <div>
-                <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
-                  Panel de Control <span class="text-[#D4AF37]">AgendaTÉ</span>
-                </h1>
-                <p class="text-xs sm:text-sm text-[#C0C0C8] mt-0.5">Gestión de agenda, caja, bloqueos y clientes.</p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="copyClientLink()" class="px-3 py-2 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37]">
-                  🔗 Copiar Link Clientes
-                </button>
-                <button type="button" onclick="openChangePin()" class="px-3 py-2 rounded-xl bg-[#12121B] hover:bg-white/10 border border-white/15 text-xs font-semibold text-[#C0C0C8]">
-                  Cambiar PIN (${escapeHtml(state.adminPin)})
-                </button>
-                <button type="button" onclick="lockAdmin()" class="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold text-red-300">
-                  Bloquear
-                </button>
-              </div>
-            </div>
-
-            <!-- KPIs -->
-            <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5 mb-8">
-              <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-2xl p-4">
-                <span class="text-xs text-[#C0C0C8]">Caja Hoy</span>
-                <div class="text-xl sm:text-2xl font-extrabold text-[#D4AF37] mt-1">${formatCOP(todayRev)}</div>
-              </div>
-              <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
-                <span class="text-xs text-[#C0C0C8]">Ingresos del Mes</span>
-                <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${formatCOP(monthRev)}</div>
-              </div>
-              <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 col-span-2 lg:col-span-1">
-                <span class="text-xs text-[#C0C0C8]">Citas Activas Hoy</span>
-                <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${todayActiveCount}</div>
-              </div>
-            </div>
-
-            <!-- TABS -->
-            <div class="flex overflow-x-auto gap-2 pb-2 mb-6 border-b border-white/10">
-              ${[
-                { id: 'agenda', label: 'Agenda & Caja' },
-                { id: 'blocks', label: 'Bloqueos Horario' },
-                { id: 'services', label: 'Servicios & Precios' },
-                { id: 'crm', label: 'Clientes (CRM)' }
-              ].map(t => `
-                <button type="button" onclick="setAdminTab('${t.id}')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
-                  state.adminTab === t.id ? 'bg-[#D4AF37] text-[#0A0A10]' : 'bg-[#12121B] text-[#C0C0C8] border border-white/10'
-                }">
-                  ${t.label}
-                </button>
-              `).join('')}
-            </div>
-        `;
-
-        if (state.adminTab === 'agenda') {
-          html += `
-            <div class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-3 bg-[#12121B] p-4 rounded-2xl border border-white/10">
-                <div class="flex items-center gap-3">
-                  <label class="text-xs font-semibold text-[#C0C0C8]">Día:</label>
-                  <input type="date" value="${state.adminDateFilter}" onchange="setAdminDateFilter(this.value)"
-                    class="px-3 py-1.5 rounded-lg bg-[#0A0A10] border border-white/15 text-xs text-white" />
-                  ${state.adminDateFilter ? `<button type="button" onclick="setAdminDateFilter('')" class="text-xs text-[#3B82F6] hover:underline">Ver todas</button>` : ''}
-                </div>
-                <span class="text-xs text-[#C0C0C8]">${filteredApts.length} reservas</span>
-              </div>
-
-              ${filteredApts.length === 0 ? `
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-10 text-center text-sm text-[#C0C0C8]">
-                  No hay citas registradas para esta fecha.
-                </div>
-              ` : filteredApts.map(apt => `
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="font-mono text-xs text-[#D4AF37] font-bold">${escapeHtml(apt.code)}</span>
-                      <h3 class="font-bold text-white text-base">${escapeHtml(apt.clientName)}</h3>
-                      <span class="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white">${escapeHtml(apt.status)}</span>
-                      ${apt.paymentMethod ? `<span class="text-xs px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37]">${escapeHtml(apt.paymentMethod)}</span>` : ''}
-                    </div>
-                    <p class="text-xs text-[#C0C0C8] mt-1">
-                      ${apt.date} · ${minutesToTime(apt.startMinutes)} · <strong class="text-white">${escapeHtml(apt.serviceName)}</strong> · <span class="text-[#D4AF37] font-bold">${formatCOP(apt.price)}</span>
-                    </p>
-                    ${(apt.hairFade || apt.beardFade || (apt.extras && apt.extras.length > 0)) ? `
-                      <p class="text-[11px] text-[#C0C0C8] mt-1">
-                        ${apt.hairFade ? `💈 ${escapeHtml(apt.hairFade)}` : ''}${apt.hairFade && apt.beardFade ? ' · ' : ''}${apt.beardFade ? `🧔 ${escapeHtml(apt.beardFade)}` : ''}${(apt.hairFade || apt.beardFade) && apt.extras && apt.extras.length > 0 ? ' · ' : ''}${apt.extras && apt.extras.length > 0 ? `🎁 ${apt.extras.map(ex => `${ex.qty > 1 ? ex.qty + 'x ' : ''}${escapeHtml(ex.name)}`).join(', ')}` : ''}
-                      </p>
-                    ` : ''}
-                    <a href="https://api.whatsapp.com/send?phone=${formatPhoneForWa(apt.clientPhone)}&text=${encodeURIComponent(`Hola ${apt.clientName}, te recordamos tu cita en AgendaTÉ (${apt.date} a las ${minutesToTime(apt.startMinutes)}).`)}"
-                      target="_blank" rel="noopener noreferrer" class="inline-block mt-1.5 text-xs text-[#25D366] font-semibold hover:underline">
-                      💬 Recordar por WhatsApp (${escapeHtml(apt.clientPhone)})
-                    </a>
-                  </div>
-
-                  <div class="flex flex-wrap gap-2">
-                    ${apt.status !== 'Completada' ? `
-                      <button type="button" onclick="openPaymentModal('${apt.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-[#0A0A10] font-extrabold text-xs">
-                        Completar y Cobrar
-                      </button>
-                    ` : ''}
-                    ${apt.status === 'Pendiente' ? `
-                      <button type="button" onclick="changeAptStatus('${apt.id}', 'Cancelada')" class="px-3 py-2 rounded-xl bg-red-500/15 text-red-300 text-xs font-semibold">
-                        Cancelar
-                      </button>
-                    ` : ''}
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          `;
-        }
-
-        if (state.adminTab === 'blocks') {
-          const blockHourOptions = [];
-          for (let m = WORK_START_MIN; m <= WORK_END_WEEKDAY_MIN; m += SLOT_STEP_MIN) {
-            blockHourOptions.push(m);
-          }
-          html += `
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <form onsubmit="addBlock(event)" class="lg:col-span-5 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
-                <h2 class="text-lg font-bold text-white">Bloquear Horario</h2>
-                <input id="blk-date" type="date" value="${state.blockDate}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />
-                <label class="flex items-center gap-2 text-xs text-white cursor-pointer">
-                  <input id="blk-fullday" type="checkbox" ${state.blockFullDay ? 'checked' : ''} onchange="toggleBlockFullDay(this.checked)" />
-                  Bloquear todo el día
-                </label>
-                ${!state.blockFullDay ? `
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <label class="block text-[11px] text-[#C0C0C8] mb-1">Desde</label>
-                      <select id="blk-start" class="w-full px-3 py-2 rounded-xl bg-[#0A0A10] border border-white/15 text-xs text-white">
-                        ${blockHourOptions.slice(0, -1).map(m => `<option value="${m}" ${m === state.blockStartHour ? 'selected' : ''}>${minutesToTime(m)}</option>`).join('')}
-                      </select>
-                    </div>
-                    <div>
-                      <label class="block text-[11px] text-[#C0C0C8] mb-1">Hasta</label>
-                      <select id="blk-end" class="w-full px-3 py-2 rounded-xl bg-[#0A0A10] border border-white/15 text-xs text-white">
-                        ${blockHourOptions.slice(1).map(m => `<option value="${m}" ${m === state.blockEndHour ? 'selected' : ''}>${minutesToTime(m)}</option>`).join('')}
-                      </select>
-                    </div>
-                  </div>
-                ` : ''}
-                <input id="blk-reason" type="text" value="${escapeHtml(state.blockReason)}" placeholder="Motivo..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />
-                <button type="submit" class="w-full py-3 rounded-xl bg-[#3B82F6] text-white font-bold text-sm">Guardar Bloqueo</button>
-              </form>
-
-              <div class="lg:col-span-7 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-3">
-                <h2 class="text-lg font-bold text-white">Bloqueos Activos</h2>
-                ${state.blocks.length === 0 ? `<p class="text-xs text-[#C0C0C8]">Sin bloqueos activos.</p>` : state.blocks.map(b => `
-                  <div class="bg-[#0A0A10] p-3.5 rounded-xl flex justify-between items-center">
-                    <span class="text-xs text-white">${b.date} · ${b.fullDay ? 'Día completo' : `${minutesToTime(b.startMinutes)} - ${minutesToTime(b.endMinutes)}`} (${escapeHtml(b.reason)})</span>
-                    <button type="button" onclick="deleteBlock('${b.id}')" class="text-xs text-red-400 font-bold">Eliminar</button>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          `;
-        }
-
-        if (state.adminTab === 'services') {
-          html += `
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <form onsubmit="saveServiceItem(event)" class="lg:col-span-5 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
-                <h2 class="text-lg font-bold text-white">${state.editingServiceId ? 'Editar Ítem' : 'Nuevo Servicio / Membresía'}</h2>
-                <div class="grid grid-cols-2 gap-2">
-                  <button type="button" onclick="setSrvFormType('service')" class="py-2 rounded-xl text-xs font-bold ${state.srvFormType === 'service' ? 'bg-[#3B82F6] text-white' : 'bg-[#0A0A10] text-[#C0C0C8]'}">Servicio</button>
-                  <button type="button" onclick="setSrvFormType('membership')" class="py-2 rounded-xl text-xs font-bold ${state.srvFormType === 'membership' ? 'bg-[#D4AF37] text-[#0A0A10]' : 'bg-[#0A0A10] text-[#C0C0C8]'}">Membresía</button>
-                </div>
-                <input id="srv-name" type="text" required placeholder="Nombre" value="${escapeHtml(state.srvFormName)}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />
-                ${state.srvFormType === 'membership' ? `<input id="srv-reg-price" type="number" placeholder="Precio normal sin DTO" value="${state.srvFormRegularPrice}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />` : ''}
-                <div class="grid grid-cols-2 gap-2">
-                  <input id="srv-price" type="number" required placeholder="Precio COP" value="${state.srvFormPrice}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />
-                  <input id="srv-duration" type="number" required placeholder="Minutos" value="${state.srvFormDuration}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />
-                </div>
-                <input id="srv-tag" type="text" placeholder="Etiqueta" value="${escapeHtml(state.srvFormTag)}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white" />
-                <textarea id="srv-desc" rows="2" placeholder="Descripción" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A10] border border-white/15 text-sm text-white">${escapeHtml(state.srvFormDesc)}</textarea>
-                <button type="submit" class="w-full py-3 rounded-xl bg-[#D4AF37] text-[#0A0A10] font-extrabold text-sm">Guardar en Catálogo</button>
-                ${state.editingServiceId ? `<button type="button" onclick="cancelEditService()" class="w-full py-2.5 rounded-xl border border-white/15 text-xs text-[#C0C0C8]">Cancelar edición</button>` : ''}
-              </form>
-
-              <div class="lg:col-span-7 bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-2.5">
-                <h2 class="text-lg font-bold text-white mb-2">Catálogo (${state.services.length})</h2>
-                ${state.services.map(s => `
-                  <div class="bg-[#0A0A10] p-3.5 rounded-xl flex items-center justify-between gap-3">
-                    <div>
-                      <span class="font-bold text-sm text-white">${escapeHtml(s.name)}</span>
-                      <span class="ml-2 text-xs text-[#D4AF37] font-extrabold">${formatCOP(s.price)}</span>
-                      <span class="ml-2 text-xs text-[#C0C0C8]">(${s.duration}m)</span>
-                    </div>
-                    <div class="flex gap-2">
-                      <button type="button" onclick="editServiceItem('${s.id}')" class="text-xs text-[#3B82F6] font-bold">Editar</button>
-                      <button type="button" onclick="deleteServiceItem('${s.id}')" class="text-xs text-red-400 font-bold">Borrar</button>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          `;
-        }
-
-        if (state.adminTab === 'crm') {
-          const map = new Map();
-          state.appointments.forEach(a => {
-            const key = a.clientPhone || a.clientName.toLowerCase();
-            if (!map.has(key)) map.set(key, { name: a.clientName, phone: a.clientPhone, totalSpent: 0, visits: 0 });
-            const item = map.get(key);
-            item.visits += 1;
-            if (a.status === 'Completada') item.totalSpent += Number(a.price) || 0;
-          });
-          const clients = Array.from(map.values()).filter(c =>
-            !state.crmSearch || c.name.toLowerCase().includes(state.crmSearch.toLowerCase()) || c.phone.includes(state.crmSearch)
-          );
-
-          html += `
-            <div class="bg-[#12121B] border border-white/10 rounded-3xl p-6">
-              <input id="crm-search-input" type="text" placeholder="Buscar cliente..." value="${escapeHtml(state.crmSearch)}" oninput="setCrmSearch(this.value)"
-                class="w-full sm:w-72 mb-4 px-4 py-2 rounded-xl bg-[#0A0A10] border border-white/15 text-xs text-white" />
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                ${clients.length === 0 ? `<p class="text-xs text-[#C0C0C8]">Aún no hay clientes registrados.</p>` : clients.map(c => `
-                  <div class="bg-[#0A0A10] p-4 rounded-2xl border border-white/10">
-                    <div class="font-bold text-white">${escapeHtml(c.name)}</div>
-                    <div class="text-xs text-[#C0C0C8] mt-1">📱 ${escapeHtml(c.phone)} · ${c.visits} citas</div>
-                    <div class="text-xs text-[#D4AF37] font-bold mt-2">${formatCOP(c.totalSpent)}</div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          `;
-        }
-
-        html += `</main>`;
-      }
-
-      // MODAL COBRO
-      if (state.paymentModalAptId) {
-        const apt = state.appointments.find(a => a.id === state.paymentModalAptId);
-        if (apt) {
+        // MODAL CAMBIAR PIN (EXIGE PIN ACTUAL + CONFIRMACIÓN)
+        if (state.showChangePinModal) {
           html += `
             <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-md w-full p-6">
-                <h3 class="text-xl font-extrabold text-white">Registrar Cobro</h3>
-                <p class="text-xs text-[#C0C0C8] mt-1">${escapeHtml(apt.clientName)} · ${formatCOP(apt.price)}</p>
-                <div class="space-y-2 my-5">
-                  ${['Efectivo', 'Transferencia / Nequi', 'Tarjeta'].map(m => `
-                    <button type="button" onclick="selectPayMethod('${m}')" class="w-full p-3 rounded-xl border text-left text-sm font-bold ${
-                      state.selectedPaymentMethod === m ? 'border-[#D4AF37] text-[#D4AF37]' : 'border-white/10 text-white'
-                    }">
-                      ${m}
-                    </button>
-                  `).join('')}
-                </div>
-                <div class="flex gap-3">
-                  <button type="button" onclick="closePaymentModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
-                  <button type="button" onclick="confirmPayment()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-[#0A0A10] font-extrabold text-xs">Confirmar</button>
-                </div>
+              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6">
+                <h3 class="text-lg font-extrabold text-white text-center">Cambiar PIN Admin</h3>
+                <form onsubmit="ui.saveNewPin(event)" class="mt-4 space-y-3">
+                  <input id="cur-pin-input" type="password" inputmode="numeric" required placeholder="PIN actual"
+                    class="w-full py-2.5 px-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-sm font-bold text-white" />
+                  <input id="new-pin-input" type="password" inputmode="numeric" required minlength="4" placeholder="Nuevo PIN (mín. 4 dígitos)"
+                    class="w-full py-2.5 px-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-sm font-bold text-white" />
+                  <input id="confirm-pin-input" type="password" inputmode="numeric" required minlength="4" placeholder="Confirmar nuevo PIN"
+                    class="w-full py-2.5 px-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-sm font-bold text-white" />
+                  ${state.changePinError ? `<p class="text-xs text-red-400 text-center">${escapeHtml(state.changePinError)}</p>` : ''}
+                  <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="ui.closeChangePin()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs">Guardar PIN</button>
+                  </div>
+                </form>
               </div>
             </div>
           `;
         }
-      }
 
-      // MODAL PIN ADMIN
-      if (state.showPinModal) {
-        html += `
-          <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-            <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6">
-              <h3 class="text-lg font-extrabold text-white text-center">Acceso Admin</h3>
-              <p class="text-xs text-[#C0C0C8] text-center mt-1">Ingresa tu PIN (por defecto: 2026)</p>
-              <form onsubmit="submitPin(event)" class="mt-4 space-y-4">
-                <input id="pin-input" type="password" inputmode="numeric" placeholder="••••"
-                  class="w-full py-3 rounded-xl bg-[#0A0A10] border border-white/15 text-center text-xl tracking-[0.4em] font-extrabold text-white" />
-                ${state.pinError ? `<p class="text-xs text-red-400 text-center">${escapeHtml(state.pinError)}</p>` : ''}
-                <div class="flex gap-2">
-                  <button type="button" onclick="closePinModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
-                  <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#0A0A10] font-extrabold text-xs">Entrar</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        `;
-      }
+        const activeEl = document.activeElement;
+        const shouldRestoreCrm = activeEl && activeEl.id === 'crm-search-input';
+        const selStart = shouldRestoreCrm ? activeEl.selectionStart : null;
+        const selEnd = shouldRestoreCrm ? activeEl.selectionEnd : null;
 
-      // MODAL CAMBIAR PIN
-      if (state.showChangePinModal) {
-        html += `
-          <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-            <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6">
-              <h3 class="text-lg font-extrabold text-white text-center">Cambiar PIN Admin</h3>
-              <form onsubmit="saveNewPin(event)" class="mt-4 space-y-4">
-                <input id="new-pin-input" type="text" inputmode="numeric" value="${escapeHtml(state.adminPin)}"
-                  class="w-full py-3 rounded-xl bg-[#0A0A10] border border-white/15 text-center text-lg font-bold text-white" />
-                <div class="flex gap-2">
-                  <button type="button" onclick="closeChangePin()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
-                  <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#0A0A10] font-extrabold text-xs">Guardar PIN</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        `;
-      }
+        root.innerHTML = html;
 
-      const activeEl = document.activeElement;
-      const shouldRestoreCrm = activeEl && activeEl.id === 'crm-search-input';
-      const selStart = shouldRestoreCrm ? activeEl.selectionStart : null;
-      const selEnd = shouldRestoreCrm ? activeEl.selectionEnd : null;
-
-      root.innerHTML = html;
-
-      if (shouldRestoreCrm) {
-        const crmInput = document.getElementById('crm-search-input');
-        if (crmInput) {
-          crmInput.focus();
-          if (selStart !== null && selEnd !== null) {
-            crmInput.setSelectionRange(selStart, selEnd);
+        if (shouldRestoreCrm) {
+          const crmInput = document.getElementById('crm-search-input');
+          if (crmInput) {
+            crmInput.focus();
+            if (selStart !== null && selEnd !== null) {
+              crmInput.setSelectionRange(selStart, selEnd);
+            }
           }
         }
       }
-    }
 
-    // Iniciar aplicación inmediatamente
-    render();
+      render();
+    })();
   </script>
 </body>
 </html>
