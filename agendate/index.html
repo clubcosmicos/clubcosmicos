@@ -10,38 +10,139 @@
   <meta property="og:image" content="https://clubcosmicos.vercel.app/agendate/logo-club-cosmicos.jpg" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            sans: ['Plus Jakarta Sans', '-apple-system', 'BlinkMacSystemFont', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
   <!-- SheetJS para generar Excel (.xlsx) real -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <!-- Fuente Inter -->
+  <!-- Fuentes de Lujo: Playfair Display + Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
+    html {
+      scroll-behavior: smooth;
+    }
     body {
-      background-color: #09090F;
-      color: #F4F4F6;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #05070D;
+      color: #F5F5F7;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       margin: 0;
       overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-editorial {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+    .gold-text-gradient {
+      background: linear-gradient(135deg, #FFF0B8 0%, #E7C667 42%, #D4AF37 72%, #A67E1E 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .luxury-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(900px 520px at 50% -10%, rgba(212, 175, 55, 0.11), transparent 65%),
+        radial-gradient(700px 460px at 92% 18%, rgba(59, 130, 246, 0.07), transparent 60%),
+        radial-gradient(650px 500px at 8% 85%, rgba(212, 175, 55, 0.05), transparent 65%),
+        linear-gradient(180deg, #05070D 0%, #070A13 55%, #04060B 100%);
+    }
+    .luxury-grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.25;
+      background-image:
+        linear-gradient(to right, rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(212, 175, 55, 0.04) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse 80% 70% at 50% 25%, #000 20%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 25%, #000 20%, transparent 100%);
+    }
+    .luxury-card {
+      background: linear-gradient(160deg, rgba(19, 23, 36, 0.86) 0%, rgba(9, 11, 18, 0.94) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px -20px rgba(0, 0, 0, 0.85);
+    }
+    .luxury-card-selected {
+      background: linear-gradient(145deg, rgba(44, 34, 12, 0.92) 0%, rgba(13, 15, 23, 0.96) 100%);
+      border: 1px solid rgba(212, 175, 55, 0.85);
+      box-shadow: inset 0 1px 0 rgba(255, 236, 173, 0.2), 0 14px 34px -12px rgba(212, 175, 55, 0.28);
+    }
+    .btn-gold-luxury {
+      background: linear-gradient(135deg, #F5DF96 0%, #D9B444 48%, #B28821 100%);
+      color: #06080E;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 28px -10px rgba(212, 175, 55, 0.52);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-gold-luxury:hover:not(:disabled) {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 16px 34px -10px rgba(212, 175, 55, 0.68);
+    }
+    .btn-gold-luxury:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      backdrop-filter: blur(10px);
+      transition: all 0.2s ease;
+    }
+    .btn-glass:hover {
+      background: rgba(212, 175, 55, 0.08);
+      border-color: rgba(212, 175, 55, 0.45);
+    }
+    .luxury-input {
+      background: rgba(6, 8, 15, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+    .luxury-input:focus {
+      outline: none;
+      background: rgba(8, 11, 20, 0.98);
+      border-color: rgba(212, 175, 55, 0.8);
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14);
     }
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #09090F;
+      background: #05070D;
     }
     ::-webkit-scrollbar-thumb {
-      background: #272736;
+      background: #23283A;
       border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #D4AF37;
     }
   </style>
 </head>
-<body class="min-h-screen bg-[#09090F] text-[#F4F4F6] selection:bg-[#D4AF37] selection:text-[#09090F]">
+<body class="min-h-screen bg-[#05070D] text-[#F5F5F7] selection:bg-[#D4AF37] selection:text-[#05070D]">
+  <div class="luxury-backdrop"></div>
+  <div class="luxury-grid-overlay"></div>
   <div id="app"></div>
 
   <script>
@@ -1992,14 +2093,14 @@
 
       function renderSlotGrid(slotList, selectedMin, clickHandlerName) {
         return `
-          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
             ${slotList.map(slot => {
               const isPicked = slot.startMinutes === selectedMin;
               return `
-                <button type="button" onclick="ui.${clickHandlerName}(${slot.startMinutes})" class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all ${
+                <button type="button" onclick="ui.${clickHandlerName}(${slot.startMinutes})" class="py-2.5 px-2.5 rounded-xl text-xs sm:text-sm font-bold tabular-nums tracking-tight transition-all duration-200 ${
                   isPicked
-                    ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090F] shadow-lg shadow-[#D4AF37]/25 scale-[1.02]'
-                    : 'bg-[#12121B] border-white/10 text-white hover:border-[#D4AF37]/60 hover:text-[#D4AF37]'
+                    ? 'btn-gold-luxury border border-[#F5DF96]/70 scale-[1.03]'
+                    : 'luxury-card text-slate-200 hover:border-[#D4AF37]/55 hover:text-[#F3DC8D] hover:-translate-y-0.5'
                 }">
                   ${slot.label}
                 </button>
@@ -2056,51 +2157,53 @@
         let html = `
           <!-- TOAST -->
           ${state.toastMsg ? `
-            <div class="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-[#161622] border border-[#D4AF37]/60 text-[#F4F4F6] px-4 py-3 rounded-xl shadow-2xl">
+            <div class="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 luxury-card border-[#D4AF37]/50 text-[#F5F5F7] px-4 py-3 rounded-2xl shadow-2xl">
               <span class="text-[#D4AF37]">✦</span>
-              <span class="text-sm font-semibold">${escapeHtml(state.toastMsg)}</span>
+              <span class="text-sm font-semibold tracking-tight">${escapeHtml(state.toastMsg)}</span>
             </div>
           ` : ''}
 
           <!-- HEADER (ADMIN COMPLETAMENTE OCULTO PARA CLIENTES) -->
-          <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#09090F]/95 border-b border-white/10">
-            <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
-              <button type="button" onclick="ui.handleLogoTap()" class="flex items-center gap-2.5 text-left focus:outline-none">
-                <img src="${BRAND_LOGO_SRC}" alt="AcicalaTÉ"
-                  class="w-10 h-10 rounded-xl object-cover border border-[#D4AF37]/50 shadow-md shadow-[#D4AF37]/15 shrink-0" />
+          <header class="sticky top-0 z-40 backdrop-blur-2xl bg-[#05070D]/80 border-b border-[#D4AF37]/15">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-3">
+              <button type="button" onclick="ui.handleLogoTap()" class="flex items-center gap-3 text-left focus:outline-none group">
+                <div class="p-[1.5px] rounded-2xl bg-gradient-to-br from-[#F5DF96] via-[#D4AF37] to-[#7C5E14] shadow-lg shadow-[#D4AF37]/20 shrink-0">
+                  <img src="${BRAND_LOGO_SRC}" alt="AcicalaTÉ"
+                    class="w-10 h-10 rounded-[14px] object-cover block" />
+                </div>
                 <div>
-                  <span class="font-extrabold tracking-tight text-lg text-white block leading-tight">
-                    Acicala<span class="text-[#D4AF37]">TÉ</span>
+                  <span class="font-editorial font-bold tracking-wide text-xl text-white block leading-none">
+                    Acicala<span class="gold-text-gradient">TÉ</span>
                   </span>
-                  <span class="text-[10px] text-[#C0C0C8] tracking-wide uppercase block">Club Cósmicos</span>
+                  <span class="text-[9px] text-[#B8BFC9] tracking-[0.26em] uppercase font-semibold block mt-1">Club Cósmicos · Barber Studio</span>
                 </div>
               </button>
 
               ${state.isAdminUnlocked ? `
-                <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/10 gap-1">
-                  <button type="button" onclick="ui.setView('client')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                <div class="flex items-center luxury-card p-1 rounded-2xl gap-1">
+                  <button type="button" onclick="ui.setView('client')" class="px-3.5 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${
                     state.activeView === 'client'
-                      ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#09090F] shadow'
-                      : 'text-[#C0C0C8] hover:text-white'
+                      ? 'btn-gold-luxury'
+                      : 'text-slate-300 hover:text-white'
                   }">
                     Agendar
                   </button>
-                  <button type="button" onclick="ui.setView('admin')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                  <button type="button" onclick="ui.setView('admin')" class="px-3.5 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${
                     state.activeView === 'admin'
-                      ? 'bg-[#3B82F6] text-white shadow'
-                      : 'text-[#C0C0C8] hover:text-white'
+                      ? 'bg-[#3B82F6] text-white shadow-lg shadow-blue-500/25'
+                      : 'text-slate-300 hover:text-white'
                   }">
                     Admin
                   </button>
-                  <button type="button" onclick="ui.lockAdmin()" title="Bloquear Admin" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-300 hover:bg-red-500/15 transition">
+                  <button type="button" onclick="ui.lockAdmin()" title="Bloquear Admin" class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-red-300 hover:bg-red-500/15 transition">
                     🔒
                   </button>
                 </div>
               ` : `
                 <div class="text-right">
-                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-semibold text-emerald-300">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    Agenda en línea
+                  <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full luxury-card border-[#D4AF37]/25 text-[11px] font-semibold tracking-wide text-[#EBD17C]">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                    Reserva Privada
                   </span>
                 </div>
               `}
@@ -2112,72 +2215,73 @@
         // VISTA CLIENTE
         // =====================================================================
         if (state.activeView === 'client') {
-          html += `<main class="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">`;
+          html += `<main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10">`;
 
           if (state.bookingStep === 3 && state.confirmedBooking) {
             const apt = state.confirmedBooking;
             const isMem = apt.bookingType === 'membership';
             html += `
               <div class="max-w-lg mx-auto py-4">
-                <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-                  <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#D4AF37] via-[#3B82F6] to-[#D4AF37]"></div>
+                <div class="luxury-card border-[#D4AF37]/40 rounded-[28px] p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+                  <div class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"></div>
                   <div class="text-center mb-6">
-                    <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center mx-auto mb-3 text-3xl">
-                      ${isMem ? '👑' : '✅'}
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#D4AF37]/20 to-emerald-500/10 border border-[#D4AF37]/40 flex items-center justify-center mx-auto mb-3.5 text-3xl shadow-lg shadow-[#D4AF37]/10">
+                      ${isMem ? '👑' : '✦'}
                     </div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
+                    <span class="text-[10px] uppercase tracking-[0.25em] text-[#D4AF37] font-bold">Reserva Confirmada</span>
+                    <h1 class="font-editorial text-3xl sm:text-4xl font-bold text-white mt-1">
                       ¡Listo, ${escapeHtml(apt.clientName.split(' ')[0])}!
                     </h1>
-                    <p class="text-xs text-[#C0C0C8] mt-1">Tu turno quedó reservado. Envíanos el comprobante por WhatsApp.</p>
+                    <p class="text-xs text-slate-400 mt-1.5">Tu espacio ha sido reservado. Envía el comprobante por WhatsApp para finalizar.</p>
                   </div>
 
-                  <div class="bg-[#09090F] border border-white/10 rounded-2xl p-5 mb-6 space-y-3">
+                  <div class="bg-[#06080F]/90 border border-white/10 rounded-2xl p-5 mb-6 space-y-3.5">
                     <div class="flex items-center justify-between pb-3 border-b border-dashed border-white/15">
-                      <span class="text-xs text-[#C0C0C8] uppercase">Código</span>
-                      <span class="font-mono text-base font-extrabold px-3 py-1 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
+                      <span class="text-[11px] tracking-[0.18em] text-slate-400 uppercase font-semibold">Código</span>
+                      <span class="font-mono text-sm font-extrabold px-3.5 py-1 rounded-xl bg-[#D4AF37]/15 text-[#F3DC8D] border border-[#D4AF37]/35 tracking-wider">
                         ${escapeHtml(apt.code)}
                       </span>
                     </div>
                     <div class="flex justify-between text-xs sm:text-sm gap-3">
-                      <span class="text-[#C0C0C8]">Servicios:</span>
-                      <span class="font-bold text-white text-right">${escapeHtml(apt.serviceName)}</span>
+                      <span class="text-slate-400">Servicios:</span>
+                      <span class="font-semibold text-white text-right">${escapeHtml(apt.serviceName)}</span>
                     </div>
                     ${apt.clientNotes ? `
                       <div class="flex justify-between text-xs sm:text-sm gap-3">
-                        <span class="text-[#C0C0C8]">Detallanos lo que quieres:</span>
-                        <span class="font-medium text-white text-right">${escapeHtml(apt.clientNotes)}</span>
+                        <span class="text-slate-400">Detalles:</span>
+                        <span class="font-medium text-slate-200 text-right">${escapeHtml(apt.clientNotes)}</span>
                       </div>
                     ` : ''}
                     <div class="flex justify-between text-xs sm:text-sm gap-3">
-                      <span class="text-[#C0C0C8]">Fecha y Hora:</span>
-                      <span class="font-bold text-[#3B82F6] text-right">${formatDateSpanish(apt.date)} · ${formatTimeRange(apt.startMinutes, apt.duration)}</span>
+                      <span class="text-slate-400">Fecha y Hora:</span>
+                      <span class="font-bold text-[#F3DC8D] text-right tabular-nums">${formatDateSpanish(apt.date)} · ${formatTimeRange(apt.startMinutes, apt.duration)}</span>
                     </div>
                     <div class="flex justify-between text-xs sm:text-sm gap-3">
-                      <span class="text-[#C0C0C8]">Duración estimada:</span>
-                      <span class="font-semibold text-white text-right">${apt.duration} min</span>
+                      <span class="text-slate-400">Duración estimada:</span>
+                      <span class="font-semibold text-white text-right tabular-nums">${apt.duration} min</span>
                     </div>
                     <div class="flex justify-between items-center pt-3 border-t border-white/10">
-                      <span class="text-xs sm:text-sm text-[#C0C0C8]">Total:</span>
-                      <div class="text-right">
-                        ${apt.regularPrice ? `<span class="block text-xs line-through text-[#C0C0C8]/60">${formatCOP(apt.regularPrice)}</span>` : ''}
-                        <span class="text-xl font-extrabold text-[#D4AF37]">${formatCOP(apt.price)}</span>
+                      <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Total</span>
+                      <div class="text-right tabular-nums">
+                        ${apt.regularPrice ? `<span class="block text-xs line-through text-slate-500">${formatCOP(apt.regularPrice)}</span>` : ''}
+                        <span class="font-editorial text-2xl font-bold gold-text-gradient">${formatCOP(apt.price)}</span>
                       </div>
                     </div>
                   </div>
 
                   <div class="space-y-3">
                     <a href="${buildWhatsAppUrl(apt)}" target="_blank" rel="noopener noreferrer"
-                      class="w-full py-3.5 px-5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-[#09090F] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-lg shadow-[#25D366]/20">
-                      <span>Enviar por WhatsApp</span>
+                      class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#25D366] to-[#1DB954] hover:brightness-105 text-[#06120B] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition shadow-xl shadow-[#25D366]/20">
+                      <span>Enviar comprobante por WhatsApp</span>
                     </a>
 
                     <button type="button" onclick="ui.copyBookingText()"
-                      class="w-full py-3 px-5 rounded-xl bg-[#1A1A26] hover:bg-white/10 text-white font-semibold text-xs sm:text-sm transition border border-white/15">
+                      class="w-full py-3 px-5 rounded-2xl btn-glass text-white font-semibold text-xs sm:text-sm">
                       Copiar Comprobante
                     </button>
 
                     <button type="button" onclick="ui.resetBooking()"
-                      class="w-full py-2.5 px-5 rounded-xl text-[#C0C0C8] hover:text-white font-semibold text-xs transition">
+                      class="w-full py-2.5 px-5 rounded-xl text-slate-400 hover:text-[#F3DC8D] font-semibold text-xs transition">
                       ← Agendar otra cita
                     </button>
                   </div>
@@ -2185,27 +2289,42 @@
               </div>
             `;
           } else {
-            html += `<div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">`;
-            html += `<div class="lg:col-span-7 space-y-6">`;
+            html += `
+              <div class="mb-7 sm:mb-9">
+                <div class="flex items-center gap-2.5 mb-2">
+                  <span class="h-[1px] w-7 bg-gradient-to-r from-[#D4AF37] to-transparent"></span>
+                  <span class="text-[10px] sm:text-[11px] uppercase tracking-[0.28em] text-[#D4AF37] font-bold">Experiencia Club Cósmicos</span>
+                </div>
+                <h1 class="font-editorial text-3xl sm:text-4xl font-bold tracking-tight text-white">
+                  Agenda tu <span class="gold-text-gradient italic font-semibold">turno exclusivo</span>
+                </h1>
+              </div>
+            `;
+
+            html += `<div class="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start">`;
+            html += `<div class="lg:col-span-7 space-y-7">`;
 
             // 1. SERVICIOS Y MEMBRESÍAS
             html += `
               <section>
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
-                  <h1 class="text-base sm:text-lg font-extrabold text-white">Servicios y Membresías</h1>
+                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+                  <div>
+                    <span class="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37]/85 font-bold block">01 · Selección</span>
+                    <h2 class="font-editorial text-xl sm:text-2xl font-bold text-white">Servicios & Membresías</h2>
+                  </div>
 
-                  <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/15 self-start sm:self-auto">
-                    <button type="button" onclick="ui.setCatalogCategory('service')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  <div class="flex items-center luxury-card p-1 rounded-2xl self-start sm:self-auto">
+                    <button type="button" onclick="ui.setCatalogCategory('service')" class="px-4 py-2 rounded-xl text-xs font-bold tracking-wide transition-all ${
                       state.catalogCategory === 'service'
-                        ? 'bg-[#3B82F6] text-white shadow'
-                        : 'text-[#C0C0C8] hover:text-white'
+                        ? 'bg-[#3B82F6] text-white shadow-lg shadow-blue-500/25'
+                        : 'text-slate-300 hover:text-white'
                     }">
                       Servicios
                     </button>
-                    <button type="button" onclick="ui.setCatalogCategory('membership')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    <button type="button" onclick="ui.setCatalogCategory('membership')" class="px-4 py-2 rounded-xl text-xs font-bold tracking-wide transition-all ${
                       state.catalogCategory === 'membership'
-                        ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#09090F] shadow'
-                        : 'text-[#D4AF37] hover:bg-[#D4AF37]/10'
+                        ? 'btn-gold-luxury'
+                        : 'text-[#EBD17C] hover:bg-[#D4AF37]/10'
                     }">
                       Membresías · 10% OFF
                     </button>
@@ -2215,16 +2334,16 @@
 
             if (state.catalogCategory === 'membership') {
               html += `
-                <div class="flex flex-wrap items-center gap-2 mb-3.5">
+                <div class="flex flex-wrap items-center gap-2 mb-4">
                   ${[
                     { id: 'all', label: 'Todas' },
                     { id: 'corte', label: 'Solo Corte' },
                     { id: 'corte-barba', label: 'Corte + Barba' }
                   ].map(sub => `
-                    <button type="button" onclick="ui.setMembershipSubFilter('${sub.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    <button type="button" onclick="ui.setMembershipSubFilter('${sub.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold tracking-wide transition-all ${
                       state.membershipSubFilter === sub.id
-                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37]'
-                        : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:text-white'
+                        ? 'bg-[#D4AF37]/20 border border-[#D4AF37]/70 text-[#F5DF96] shadow-sm shadow-[#D4AF37]/15'
+                        : 'btn-glass text-slate-300 hover:text-white'
                     }">
                       ${sub.label}
                     </button>
@@ -2233,31 +2352,33 @@
               `;
             }
 
-            html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">`;
+            html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">`;
             displayedCatalog.forEach(srv => {
               const isSelected = state.selectedItemIds.includes(srv.id);
               const isMem = srv.type === 'membership';
 
               html += `
-                <button type="button" onclick="ui.toggleCatalogItem('${srv.id}')" class="text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                <button type="button" onclick="ui.toggleCatalogItem('${srv.id}')" class="group text-left p-4 rounded-2xl transition-all duration-200 flex items-center justify-between gap-3 ${
                   isSelected
-                    ? 'bg-gradient-to-br from-[#1C1910] to-[#12121B] border-[#D4AF37] ring-1 ring-[#D4AF37]/40 shadow-lg shadow-[#D4AF37]/10'
-                    : 'bg-[#12121B] border-white/10 hover:border-white/25'
+                    ? 'luxury-card-selected'
+                    : 'luxury-card hover:border-[#D4AF37]/40 hover:-translate-y-0.5'
                 }">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs shrink-0 ${
-                      isSelected ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090F] font-extrabold' : 'border-white/25 text-transparent'
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-5 h-5 rounded-lg border flex items-center justify-center text-[11px] shrink-0 transition ${
+                      isSelected
+                        ? 'btn-gold-luxury border-[#F5DF96] font-black'
+                        : 'border-white/20 bg-white/[0.02] text-transparent group-hover:border-[#D4AF37]/50'
                     }">✓</span>
                     <div class="min-w-0">
-                      <h2 class="font-bold text-white text-sm truncate">${escapeHtml(srv.name)}</h2>
-                      <span class="text-[11px] text-[#C0C0C8]/80 font-medium">⏱ ${srv.duration} min</span>
+                      <h3 class="font-semibold text-white text-sm truncate tracking-tight">${escapeHtml(srv.name)}</h3>
+                      <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[10px] text-slate-300 font-medium tabular-nums">⏱ ${srv.duration} min</span>
                     </div>
                   </div>
 
-                  <div class="text-right shrink-0">
-                    ${isMem && srv.regularPrice ? `<span class="block text-[10px] line-through text-[#C0C0C8]/50">${formatCOP(srv.regularPrice)}</span>` : ''}
-                    <span class="text-sm sm:text-base font-extrabold ${isSelected ? 'text-[#D4AF37]' : 'text-white'}">
-                      ${formatCOP(srv.price)}${isMem ? '<span class="text-[10px] font-normal text-[#C0C0C8]">/mes</span>' : ''}
+                  <div class="text-right shrink-0 tabular-nums">
+                    ${isMem && srv.regularPrice ? `<span class="block text-[10px] line-through text-slate-500">${formatCOP(srv.regularPrice)}</span>` : ''}
+                    <span class="text-sm sm:text-base font-extrabold ${isSelected ? 'gold-text-gradient' : 'text-white'}">
+                      ${formatCOP(srv.price)}${isMem ? '<span class="text-[10px] font-medium text-slate-400">/mes</span>' : ''}
                     </span>
                   </div>
                 </button>
@@ -2268,14 +2389,14 @@
             // ACCESO RÁPIDO AL PRÓXIMO TURNO DISPONIBLE
             if (quickNext && summary.items.length > 0 && !(state.selectedDate === quickNext.date && state.selectedStartMin === quickNext.startMinutes)) {
               html += `
-                <div class="flex flex-wrap items-center justify-between gap-2 bg-[#12121B] border border-[#D4AF37]/25 rounded-2xl px-4 py-3">
-                  <div class="text-xs text-[#C0C0C8]">
-                    <span class="text-[#D4AF37] font-bold">⚡ Próximo turno libre:</span>
-                    <span class="text-white font-semibold ml-1">${quickNext.dayName} ${quickNext.dayNumber} ${quickNext.monthName} · ${quickNext.label}</span>
+                <div class="flex flex-wrap items-center justify-between gap-3 luxury-card border-[#D4AF37]/30 rounded-2xl px-4 py-3.5">
+                  <div class="text-xs text-slate-300">
+                    <span class="text-[#F3DC8D] font-bold tracking-wide">✦ Próximo turno disponible:</span>
+                    <span class="text-white font-semibold ml-1.5">${quickNext.dayName} ${quickNext.dayNumber} ${quickNext.monthName} · ${quickNext.label}</span>
                   </div>
                   <button type="button" onclick="ui.pickQuickSlot('${quickNext.date}', ${quickNext.startMinutes})"
-                    class="px-3 py-1.5 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37] transition">
-                    Elegir este turno →
+                    class="px-3.5 py-1.5 rounded-xl btn-gold-luxury text-xs font-extrabold">
+                    Elegir rápido →
                   </button>
                 </div>
               `;
@@ -2284,30 +2405,33 @@
             // 2. DÍA
             html += `
               <section>
-                <div class="flex items-center justify-between mb-3">
-                  <h2 class="text-base sm:text-lg font-extrabold text-white">Día</h2>
-                  <span class="text-xs font-semibold text-[#3B82F6]">${formatDateSpanish(state.selectedDate)}</span>
+                <div class="flex items-end justify-between mb-3.5">
+                  <div>
+                    <span class="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37]/85 font-bold block">02 · Fecha</span>
+                    <h2 class="font-editorial text-xl sm:text-2xl font-bold text-white">Elige el día</h2>
+                  </div>
+                  <span class="text-xs font-semibold text-[#EBD17C]">${formatDateSpanish(state.selectedDate)}</span>
                 </div>
                 ${state.autoAdvancedNote ? `
-                  <p class="text-[11px] text-amber-300/90 mb-2.5">${escapeHtml(state.autoAdvancedNote)}</p>
+                  <p class="text-[11px] text-amber-300/90 mb-3 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">${escapeHtml(state.autoAdvancedNote)}</p>
                 ` : ''}
 
-                <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                <div class="grid grid-cols-4 sm:grid-cols-7 gap-2.5">
                   ${days14.map(day => {
                     const active = day.iso === state.selectedDate;
                     const daySlotCount = getAvailableSlots(day.iso, summary.totalDuration).length;
                     const isClosedOrFull = daySlotCount === 0;
                     return `
-                      <button type="button" onclick="ui.selectDate('${day.iso}')" class="py-2.5 px-1 rounded-xl border text-center transition-all ${
+                      <button type="button" onclick="ui.selectDate('${day.iso}')" class="py-2.5 px-1.5 rounded-2xl text-center transition-all duration-200 ${
                         active
-                          ? 'bg-[#3B82F6] border-[#3B82F6] text-white shadow-lg shadow-[#3B82F6]/25'
+                          ? 'bg-gradient-to-b from-[#3B82F6] to-[#2563EB] border border-blue-400/60 text-white shadow-xl shadow-blue-500/25 -translate-y-0.5'
                           : isClosedOrFull
-                            ? 'bg-[#12121B]/50 border-white/5 text-[#C0C0C8]/50 hover:border-white/15'
-                            : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
+                            ? 'bg-[#0A0D16]/60 border border-white/5 text-slate-600 hover:border-white/15'
+                            : 'luxury-card text-slate-300 hover:border-[#D4AF37]/45 hover:text-white hover:-translate-y-0.5'
                       }">
-                        <div class="text-[10px] uppercase font-bold">${day.dayName}</div>
-                        <div class="text-base sm:text-lg font-extrabold leading-tight my-0.5 ${isClosedOrFull && !active ? 'text-white/40' : 'text-white'}">${day.dayNumber}</div>
-                        <div class="text-[10px] ${active ? 'text-white/90' : isClosedOrFull ? 'text-red-400/70 font-semibold' : 'text-emerald-400/80'}">
+                        <div class="text-[10px] uppercase tracking-wider font-bold">${day.dayName}</div>
+                        <div class="text-base sm:text-lg font-extrabold tabular-nums leading-tight my-0.5 ${isClosedOrFull && !active ? 'text-slate-600' : 'text-white'}">${day.dayNumber}</div>
+                        <div class="text-[10px] font-medium ${active ? 'text-blue-100' : isClosedOrFull ? 'text-red-400/60' : 'text-emerald-400/85'}">
                           ${isClosedOrFull ? 'Lleno' : `${daySlotCount} disp.`}
                         </div>
                       </button>
@@ -2320,38 +2444,50 @@
             // 3. HORA
             html += `
               <section>
-                <div class="flex items-center justify-between mb-3">
-                  <h2 class="text-base sm:text-lg font-extrabold text-white">Hora</h2>
-                  <span class="text-xs font-semibold ${slots.length ? 'text-emerald-400' : 'text-amber-400'}">${slots.length} disponibles (${summary.totalDuration} min)</span>
+                <div class="flex items-end justify-between mb-3.5">
+                  <div>
+                    <span class="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37]/85 font-bold block">03 · Horario</span>
+                    <h2 class="font-editorial text-xl sm:text-2xl font-bold text-white">Selecciona tu hora</h2>
+                  </div>
+                  <span class="text-xs font-semibold tabular-nums ${slots.length ? 'text-emerald-400' : 'text-amber-400'}">${slots.length} disponibles (${summary.totalDuration} min)</span>
                 </div>
 
                 ${slots.length === 0 ? `
-                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-6 text-center space-y-2">
-                    <p class="font-semibold text-white text-sm">Sin horarios disponibles este día</p>
+                  <div class="luxury-card rounded-2xl p-7 text-center space-y-3">
+                    <p class="font-semibold text-white text-sm">Sin horarios disponibles para este día</p>
                     ${quickNext ? `
                       <button type="button" onclick="ui.pickQuickSlot('${quickNext.date}', ${quickNext.startMinutes})"
-                        class="inline-flex items-center px-3.5 py-2 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs">
+                        class="inline-flex items-center px-4 py-2.5 rounded-xl btn-gold-luxury font-extrabold text-xs">
                         Ir al próximo libre (${quickNext.dayName} ${quickNext.dayNumber} · ${quickNext.label})
                       </button>
                     ` : ''}
                   </div>
                 ` : `
-                  <div class="space-y-4">
+                  <div class="space-y-5">
                     ${morningSlots.length > 0 ? `
                       <div>
-                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Mañana</div>
+                        <div class="flex items-center gap-2.5 mb-2.5">
+                          <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Mañana</span>
+                          <span class="h-[1px] flex-1 bg-white/10"></span>
+                        </div>
                         ${renderSlotGrid(morningSlots, state.selectedStartMin, 'selectSlot')}
                       </div>
                     ` : ''}
                     ${afternoonSlots.length > 0 ? `
                       <div>
-                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Tarde</div>
+                        <div class="flex items-center gap-2.5 mb-2.5">
+                          <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Tarde</span>
+                          <span class="h-[1px] flex-1 bg-white/10"></span>
+                        </div>
                         ${renderSlotGrid(afternoonSlots, state.selectedStartMin, 'selectSlot')}
                       </div>
                     ` : ''}
                     ${eveningSlots.length > 0 ? `
                       <div>
-                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Noche</div>
+                        <div class="flex items-center gap-2.5 mb-2.5">
+                          <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Noche</span>
+                          <span class="h-[1px] flex-1 bg-white/10"></span>
+                        </div>
                         ${renderSlotGrid(eveningSlots, state.selectedStartMin, 'selectSlot')}
                       </div>
                     ` : ''}
@@ -2365,49 +2501,54 @@
             // COLUMNA DERECHA: TU RESERVA
             const canSubmit = summary.items.length > 0 && state.selectedStartMin !== null && !state.isSubmitting;
             html += `
-              <div class="lg:col-span-5 lg:sticky lg:top-20">
-                <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-                  <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#3B82F6] to-[#D4AF37]"></div>
+              <div class="lg:col-span-5 lg:sticky lg:top-24">
+                <div class="luxury-card border-[#D4AF37]/30 rounded-[28px] p-5 sm:p-7 relative overflow-hidden">
+                  <div class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"></div>
 
-                  <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-white/10">
-                    <h2 class="text-lg font-extrabold text-white">Tu Reserva</h2>
-                    <span class="text-xs font-bold text-[#D4AF37]">${summary.items.length} sel. · ${summary.totalDuration} min</span>
+                  <div class="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
+                    <div>
+                      <span class="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37] font-bold block">Resumen</span>
+                      <h2 class="font-editorial text-2xl font-bold text-white">Tu Reserva</h2>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px] font-bold text-[#F3DC8D] tabular-nums">
+                      ${summary.items.length} sel. · ${summary.totalDuration} min
+                    </span>
                   </div>
 
-                  <div class="space-y-2.5 bg-[#09090F] border border-white/10 rounded-2xl p-4 mb-5">
+                  <div class="space-y-3 bg-[#06080F]/90 border border-white/10 rounded-2xl p-4 mb-5">
                     ${summary.items.length === 0 ? `
-                      <p class="text-xs text-amber-400 font-semibold">Elige uno o más servicios para sumar.</p>
+                      <p class="text-xs text-amber-400 font-semibold">Elige uno o más servicios para comenzar.</p>
                     ` : `
-                      <div class="space-y-2">
+                      <div class="space-y-2.5">
                         ${summary.items.map(item => `
                           <div class="flex items-center justify-between gap-2 text-xs sm:text-sm">
-                            <span class="font-semibold text-white truncate">${escapeHtml(item.name)} <span class="text-[11px] text-[#C0C0C8]">(${item.duration}m)</span></span>
+                            <span class="font-semibold text-white truncate">${escapeHtml(item.name)} <span class="text-[11px] text-slate-400 tabular-nums">(${item.duration}m)</span></span>
                             <div class="flex items-center gap-2 shrink-0">
-                              <span class="font-bold text-[#D4AF37]">${formatCOP(item.price)}</span>
+                              <span class="font-bold text-[#F3DC8D] tabular-nums">${formatCOP(item.price)}</span>
                               <button type="button" onclick="ui.removeSelectedItem('${item.id}')" title="Quitar"
-                                class="w-5 h-5 rounded-md bg-white/5 hover:bg-red-500/20 text-[#C0C0C8] hover:text-red-300 text-xs flex items-center justify-center">×</button>
+                                class="w-5 h-5 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-300 text-xs flex items-center justify-center transition">×</button>
                             </div>
                           </div>
                         `).join('')}
                       </div>
                     `}
 
-                    <div class="flex items-center justify-between pt-2.5 border-t border-white/10">
-                      <span class="text-xs font-bold text-[#C0C0C8] uppercase">Total</span>
-                      <div class="text-right">
-                        ${summary.totalRegularPrice ? `<span class="block text-[11px] line-through text-[#C0C0C8]/50">${formatCOP(summary.totalRegularPrice)}</span>` : ''}
-                        <span class="text-lg font-extrabold text-[#D4AF37]">${formatCOP(summary.totalPrice)}</span>
+                    <div class="flex items-center justify-between pt-3 border-t border-white/10">
+                      <span class="text-[11px] font-bold tracking-[0.16em] text-slate-400 uppercase">Total</span>
+                      <div class="text-right tabular-nums">
+                        ${summary.totalRegularPrice ? `<span class="block text-[11px] line-through text-slate-500">${formatCOP(summary.totalRegularPrice)}</span>` : ''}
+                        <span class="font-editorial text-2xl font-bold gold-text-gradient">${formatCOP(summary.totalPrice)}</span>
                       </div>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3 pt-2.5 border-t border-white/10 text-xs">
+                    <div class="grid grid-cols-2 gap-3 pt-3 border-t border-white/10 text-xs">
                       <div>
-                        <span class="text-[#C0C0C8] block">Día</span>
-                        <span class="font-bold text-white mt-0.5 block">${formatDateSpanish(state.selectedDate)}</span>
+                        <span class="text-slate-400 text-[11px] block">Día</span>
+                        <span class="font-semibold text-white mt-0.5 block">${formatDateSpanish(state.selectedDate)}</span>
                       </div>
                       <div>
-                        <span class="text-[#C0C0C8] block">Horario</span>
-                        <span class="font-bold mt-0.5 block ${state.selectedStartMin !== null ? 'text-[#3B82F6]' : 'text-amber-400'}">
+                        <span class="text-slate-400 text-[11px] block">Horario</span>
+                        <span class="font-bold mt-0.5 block tabular-nums ${state.selectedStartMin !== null ? 'text-[#F3DC8D]' : 'text-amber-400'}">
                           ${state.selectedStartMin !== null ? formatTimeRange(state.selectedStartMin, summary.totalDuration) : 'Elige una hora'}
                         </span>
                       </div>
@@ -2416,26 +2557,26 @@
 
                   <form onsubmit="ui.submitBooking(event)" class="space-y-3.5">
                     <div>
-                      <label class="block text-xs font-semibold text-[#C0C0C8] mb-1">Tu Nombre *</label>
+                      <label class="block text-[11px] font-semibold tracking-wide text-slate-300 mb-1.5">Tu Nombre *</label>
                       <input type="text" required placeholder="Ej. Carlos Mejía"
                         value="${escapeHtml(state.clientName)}"
                         oninput="ui.updateClientField('clientName', this.value)"
-                        class="w-full px-4 py-3 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37]" />
+                        class="w-full px-4 py-3 rounded-xl luxury-input text-sm text-white placeholder-slate-500" />
                     </div>
 
                     <div>
-                      <label class="block text-xs font-semibold text-[#C0C0C8] mb-1">Tu WhatsApp *</label>
+                      <label class="block text-[11px] font-semibold tracking-wide text-slate-300 mb-1.5">Tu WhatsApp *</label>
                       <input type="tel" required placeholder="Ej. 300 123 4567"
                         value="${escapeHtml(state.clientPhone)}"
                         oninput="ui.updateClientField('clientPhone', this.value)"
-                        class="w-full px-4 py-3 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37]" />
+                        class="w-full px-4 py-3 rounded-xl luxury-input text-sm text-white placeholder-slate-500 tabular-nums" />
                     </div>
 
                     <div>
-                      <label class="block text-xs font-bold text-[#D4AF37] mb-1">Detallanos lo que quieres</label>
-                      <textarea rows="3" placeholder="Escribe aquí lo que deseas..."
+                      <label class="block text-[11px] font-bold tracking-wide text-[#F3DC8D] mb-1.5">Detallanos lo que quieres</label>
+                      <textarea rows="3" placeholder="Cuéntanos tu estilo, corte o preferencia..."
                         oninput="ui.updateClientField('clientNotes', this.value)"
-                        class="w-full px-4 py-3 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white placeholder-[#C0C0C8]/40 focus:outline-none focus:border-[#D4AF37] resize-none">${escapeHtml(state.clientNotes)}</textarea>
+                        class="w-full px-4 py-3 rounded-xl luxury-input text-sm text-white placeholder-slate-500 resize-none">${escapeHtml(state.clientNotes)}</textarea>
                     </div>
 
                     ${state.bookingError ? `
@@ -2445,10 +2586,10 @@
                     ` : ''}
 
                     <button type="submit" ${canSubmit ? '' : 'disabled'}
-                      class="w-full py-3.5 px-5 rounded-xl font-extrabold text-sm sm:text-base transition-all ${
+                      class="w-full py-4 px-5 rounded-2xl font-extrabold text-sm sm:text-base tracking-wide ${
                         canSubmit
-                          ? 'bg-gradient-to-r from-[#D4AF37] via-[#E5C158] to-[#B89225] text-[#09090F] hover:brightness-110 shadow-xl shadow-[#D4AF37]/20 cursor-pointer'
-                          : 'bg-white/10 text-white/40 cursor-not-allowed'
+                          ? 'btn-gold-luxury cursor-pointer'
+                          : 'bg-white/10 text-white/35 cursor-not-allowed'
                       }">
                       ${canSubmit ? `Confirmar Cita · ${formatCOP(summary.totalPrice)} →` : 'Elige servicio y hora'}
                     </button>
@@ -2486,22 +2627,23 @@
             <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                 <div>
-                  <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
-                    Panel de Control <span class="text-[#D4AF37]">AcicalaTÉ</span>
+                  <span class="text-[10px] uppercase tracking-[0.25em] text-[#D4AF37] font-bold block mb-1">Administración Privada</span>
+                  <h1 class="font-editorial text-2xl sm:text-3xl font-bold text-white">
+                    Panel de Control <span class="gold-text-gradient">AcicalaTÉ</span>
                   </h1>
-                  <p class="text-xs text-[#C0C0C8] mt-0.5">Acceso exclusivo · Cifrado PBKDF2 + Llave física · Auto-bloqueo 10 min</p>
+                  <p class="text-xs text-slate-400 mt-1">Acceso exclusivo · Cifrado PBKDF2 + Llave física · Auto-bloqueo 10 min</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" onclick="ui.openManualAptModal()" class="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:brightness-110 text-xs font-extrabold text-[#09090F]">
+                  <button type="button" onclick="ui.openManualAptModal()" class="px-4 py-2 rounded-xl btn-gold-luxury text-xs font-extrabold">
                     + Nueva Cita
                   </button>
-                  <button type="button" onclick="ui.downloadExcel()" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300">
+                  <button type="button" onclick="ui.downloadExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition">
                     📊 Exportar Excel
                   </button>
-                  <button type="button" onclick="ui.copyClientLink()" class="px-3 py-2 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37]">
+                  <button type="button" onclick="ui.copyClientLink()" class="px-3.5 py-2 rounded-xl btn-glass border-[#D4AF37]/35 text-xs font-bold text-[#F3DC8D]">
                     Copiar Link Clientes
                   </button>
-                  <button type="button" onclick="ui.lockAdmin()" class="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold text-red-300">
+                  <button type="button" onclick="ui.lockAdmin()" class="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-bold text-red-300 transition">
                     Bloquear
                   </button>
                 </div>
@@ -2509,26 +2651,26 @@
 
               <!-- KPIs -->
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-8">
-                <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-2xl p-4">
-                  <span class="text-xs text-[#C0C0C8]">Caja Hoy</span>
-                  <div class="text-xl sm:text-2xl font-extrabold text-[#D4AF37] mt-1">${formatCOP(todayRev)}</div>
+                <div class="luxury-card border-[#D4AF37]/35 rounded-2xl p-4">
+                  <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Caja Hoy</span>
+                  <div class="font-editorial text-2xl sm:text-3xl font-bold gold-text-gradient mt-1 tabular-nums">${formatCOP(todayRev)}</div>
                 </div>
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
-                  <span class="text-xs text-[#C0C0C8]">Ingresos del Mes</span>
-                  <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${formatCOP(monthRev)}</div>
+                <div class="luxury-card rounded-2xl p-4">
+                  <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Ingresos del Mes</span>
+                  <div class="font-editorial text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">${formatCOP(monthRev)}</div>
                 </div>
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
-                  <span class="text-xs text-[#C0C0C8]">Citas Activas Hoy</span>
-                  <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${todayActiveCount}</div>
+                <div class="luxury-card rounded-2xl p-4">
+                  <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Citas Activas Hoy</span>
+                  <div class="font-editorial text-2xl sm:text-3xl font-bold text-white mt-1 tabular-nums">${todayActiveCount}</div>
                 </div>
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
-                  <span class="text-xs text-[#C0C0C8]">Pendientes Hoy</span>
-                  <div class="text-xl sm:text-2xl font-extrabold text-[#3B82F6] mt-1">${todayPendingCount}</div>
+                <div class="luxury-card rounded-2xl p-4">
+                  <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Pendientes Hoy</span>
+                  <div class="font-editorial text-2xl sm:text-3xl font-bold text-[#60A5FA] mt-1 tabular-nums">${todayPendingCount}</div>
                 </div>
               </div>
 
               <!-- TABS -->
-              <div class="flex overflow-x-auto gap-2 pb-2 mb-6 border-b border-white/10">
+              <div class="flex overflow-x-auto gap-2 pb-2.5 mb-6 border-b border-white/10">
                 ${[
                   { id: 'agenda', label: 'Agenda & Caja' },
                   { id: 'blocks', label: 'Bloqueos Horario' },
@@ -2538,7 +2680,7 @@
                   { id: 'security', label: 'Seguridad' }
                 ].map(t => `
                   <button type="button" onclick="ui.setAdminTab('${t.id}')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
-                    state.adminTab === t.id ? 'bg-[#D4AF37] text-[#09090F]' : 'bg-[#12121B] text-[#C0C0C8] border border-white/10'
+                    state.adminTab === t.id ? 'btn-gold-luxury' : 'btn-glass text-slate-300 hover:text-white'
                   }">
                     ${t.label}
                   </button>
@@ -3059,43 +3201,44 @@
           const keyReady = isValidDeviceToken(state.loadedDeviceToken) || trustedBypass;
 
           html += `
-            <div class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
-                <div class="text-center mb-4">
-                  <div class="w-11 h-11 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center mx-auto mb-2.5 text-xl">🔐</div>
-                  <h3 class="text-lg font-extrabold text-white">Acceso Exclusivo Admin</h3>
-                  <p class="text-xs text-[#C0C0C8] mt-1">Solo propietario verificado</p>
+            <div class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+              <div class="luxury-card border-[#D4AF37]/45 rounded-[28px] max-w-sm w-full p-6 sm:p-7 shadow-2xl relative overflow-hidden">
+                <div class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent"></div>
+                <div class="text-center mb-5">
+                  <div class="w-12 h-12 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center mx-auto mb-3 text-xl shadow-lg shadow-[#D4AF37]/10">🔐</div>
+                  <span class="text-[10px] uppercase tracking-[0.22em] text-[#D4AF37] font-bold block">Zona Privada</span>
+                  <h3 class="font-editorial text-xl font-bold text-white mt-0.5">Acceso Exclusivo Admin</h3>
                 </div>
 
                 <form onsubmit="ui.submitPin(event)" class="space-y-4">
                   ${trustedBypass ? `
                     <div class="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2.5 text-xs">
                       <span class="text-emerald-300 font-semibold">● Dispositivo autorizado</span>
-                      <button type="button" onclick="ui.resetSelectedDeviceKey()" class="text-[11px] text-[#C0C0C8] hover:text-white underline">Cambiar</button>
+                      <button type="button" onclick="ui.resetSelectedDeviceKey()" class="text-[11px] text-slate-300 hover:text-white underline">Cambiar</button>
                     </div>
                   ` : `
-                    <div class="bg-[#09090F] border ${keyReady ? 'border-emerald-500/40' : 'border-white/15'} rounded-xl p-3 space-y-2">
-                      <label class="block text-[11px] font-bold text-[#D4AF37]">1. Llave privada (.key)</label>
+                    <div class="bg-[#06080F]/90 border ${keyReady ? 'border-emerald-500/45' : 'border-white/15'} rounded-2xl p-3.5 space-y-2">
+                      <label class="block text-[11px] font-bold text-[#F3DC8D]">1. Llave privada (.key)</label>
                       <input type="file" accept=".key,.json,application/json" onchange="ui.handleKeyFileUpload(this)"
-                        class="block w-full text-xs text-[#C0C0C8] file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#D4AF37]/20 file:text-[#D4AF37] hover:file:bg-[#D4AF37]/30 cursor-pointer" />
+                        class="block w-full text-xs text-slate-300 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#D4AF37]/20 file:text-[#F3DC8D] hover:file:bg-[#D4AF37]/30 cursor-pointer" />
                       ${keyReady ? `<p class="text-[11px] text-emerald-400 font-semibold">✓ Llave verificada (${escapeHtml(state.loadedDeviceKeyLabel)})</p>` : ''}
                     </div>
                   `}
 
                   <div>
-                    <label class="block text-[11px] font-bold text-[#C0C0C8] mb-1">${trustedBypass ? 'Clave Maestra' : '2. Clave Maestra'}</label>
+                    <label class="block text-[11px] font-bold text-slate-300 mb-1.5">${trustedBypass ? 'Clave Maestra' : '2. Clave Maestra'}</label>
                     <div class="relative">
                       <input id="pin-input" type="${state.showAuthKeyPlain ? 'text' : 'password'}" autocomplete="current-password" placeholder="Ingresa tu Clave Maestra" ${remainingLockSec > 0 || state.authBusy ? 'disabled' : ''}
-                        class="w-full py-3 pl-4 pr-11 rounded-xl bg-[#09090F] border border-white/15 text-sm font-bold text-white tracking-wide" />
+                        class="w-full py-3 pl-4 pr-14 rounded-xl luxury-input text-sm font-bold text-white tracking-wide" />
                       <button type="button" onclick="ui.toggleAuthKeyVisibility()" tabindex="-1"
-                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#C0C0C8] hover:text-white">
+                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-[#F3DC8D]">
                         ${state.showAuthKeyPlain ? 'Ocultar' : 'Ver'}
                       </button>
                     </div>
                   </div>
 
                   ${!trustedBypass && !isStrictKeyMode() ? `
-                    <label class="flex items-center gap-2 text-xs text-[#C0C0C8] cursor-pointer">
+                    <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                       <input type="checkbox" ${state.trustThisDevice ? 'checked' : ''} onchange="ui.toggleTrustDevice(this.checked)" />
                       Recordar este dispositivo como autorizado
                     </label>
@@ -3106,9 +3249,9 @@
                     : (state.pinError ? `<p class="text-xs text-red-400 text-center font-semibold">${escapeHtml(state.pinError)}</p>` : '')
                   }
 
-                  <div class="flex gap-2">
-                    <button type="button" onclick="ui.closePinModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
-                    <button type="submit" ${remainingLockSec > 0 || state.authBusy ? 'disabled' : ''} class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs disabled:opacity-40">
+                  <div class="flex gap-2.5 pt-1">
+                    <button type="button" onclick="ui.closePinModal()" class="flex-1 py-2.5 rounded-xl btn-glass text-xs font-semibold text-slate-300">Cancelar</button>
+                    <button type="submit" ${remainingLockSec > 0 || state.authBusy ? 'disabled' : ''} class="flex-1 py-2.5 rounded-xl btn-gold-luxury font-extrabold text-xs disabled:opacity-40">
                       ${state.authBusy ? 'Verificando...' : 'Entrar'}
                     </button>
                   </div>
