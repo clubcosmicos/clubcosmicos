@@ -60,28 +60,49 @@
       const WORK_END_WEEKDAY_MIN = 21 * 60;   // 9:00 PM (Lun - Sáb)
       const WORK_END_SUNDAY_MIN = 19 * 60;    // 7:00 PM (Domingos)
       const SLOT_STEP_MIN = 30;
+      const MIN_TODAY_LEAD_MIN = 15;
 
       const STORAGE_KEYS = {
-        services: 'acicalate_services_v5',
+        services: 'acicalate_services_v6',
         appointments: 'acicalate_appointments_v5',
         blocks: 'acicalate_blocks_v5',
-        pinHash: 'acicalate_admin_pin_hash_v2',
-        pinLock: 'acicalate_admin_lock_v2',
-        session: 'acicalate_admin_session_v2',
-        webhook: 'acicalate_excel_webhook_v1'
+        authConfig: 'acicalate_admin_auth_v3',
+        deviceToken: 'acicalate_trusted_device_v1',
+        strictKeyMode: 'acicalate_strict_key_v1',
+        pinLock: 'acicalate_admin_lock_v3',
+        session: 'acicalate_admin_session_v3',
+        webhook: 'acicalate_excel_webhook_v1',
+        clientProfile: 'acicalate_client_profile_v1'
       };
 
-      const PIN_SALT = 'acicalate_club_cosmicos_2026_salt_v2';
-      const DEFAULT_PIN_HASH = '8afe1c09de5ea79f0dcd014b7fd28819a63c1e5496d6364744508c49ef6f5b0e';
-      const MAX_FAILED_ATTEMPTS = 5;
-      const BASE_LOCKOUT_MS = 60 * 1000;
-      const ADMIN_SESSION_TIMEOUT_MS = 15 * 60 * 1000;
+      // Credenciales derivadas con PBKDF2-HMAC-SHA256 (100.000 iteraciones) + Llave física (.key)
+      const PBKDF2_ITERATIONS = 100000;
+      const DEFAULT_AUTH = {
+        salt: 'febfc95959cd5ff1919d65f17e04f2c0',
+        hash: 'd69eb80f2c9acc1bf483f3ad22b1adbe32f845f851b87ee12dd342a9a0dc05ba',
+        iterations: PBKDF2_ITERATIONS
+      };
+      const DEVICE_KEY_SALT = 'acicalate_dev_key_v1';
+      const OWNER_DEVICE_KEY_HASH = '0aaa268a9175b869b5169895eed2a69bf3ca3df5108fab8c7dbb60c454b772e9';
+
+      const MAX_FAILED_ATTEMPTS = 3;
+      const BASE_LOCKOUT_MS = 120 * 1000;
+      const ADMIN_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
       const LOCAL_EXCEL_BRIDGE = 'http://127.0.0.1:3845';
       const EXCEL_FILENAME = 'Reservas_AcicalaTE.xlsx';
 
-      // SHA-256 puro en JS (compatible con https:// y file://)
-      function sha256Hex(asciiInput) {
-        const bytes = new TextEncoder().encode(String(asciiInput));
+      // =======================================================================
+      // CRIPTOGRAFÍA (PBKDF2-HMAC-SHA256 + SHA-256 PURO COMPATIBLE CON FILE://)
+      // =======================================================================
+      function bytesToHex(bytes) {
+        let out = '';
+        for (let i = 0; i < bytes.length; i++) {
+          out += bytes[i].toString(16).padStart(2, '0');
+        }
+        return out;
+      }
+
+      function sha256Bytes(bytes) {
         const words = [];
         for (let i = 0; i < bytes.length; i++) {
           words[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
@@ -125,43 +146,163 @@
           H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
           H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
         }
-        return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
-      }
 
-      function hashPin(pin) {
-        return sha256Hex(`${PIN_SALT}:${String(pin || '').trim()}`);
-      }
-
-      function getStoredPinHash() {
-        const existing = localStorage.getItem(STORAGE_KEYS.pinHash);
-        if (existing && /^[a-f0-9]{64}$/i.test(existing)) return existing;
-        // Migrar PIN antiguo si existía sin exponerlo
-        const legacyPin = localStorage.getItem('agendate_admin_pin');
-        if (legacyPin && legacyPin.trim().length >= 4) {
-          const migrated = hashPin(legacyPin);
-          localStorage.setItem(STORAGE_KEYS.pinHash, migrated);
-          localStorage.removeItem('agendate_admin_pin');
-          return migrated;
+        const out = new Uint8Array(32);
+        for (let i = 0; i < 8; i++) {
+          const v = H[i];
+          out[i * 4] = (v >>> 24) & 0xff;
+          out[i * 4 + 1] = (v >>> 16) & 0xff;
+          out[i * 4 + 2] = (v >>> 8) & 0xff;
+          out[i * 4 + 3] = v & 0xff;
         }
-        return DEFAULT_PIN_HASH;
+        return out;
       }
+
+      function sha256Hex(str) {
+        return bytesToHex(sha256Bytes(new TextEncoder().encode(String(str))));
+      }
+
+      function hmacSha256Bytes(keyBytes, msgBytes) {
+        const k = keyBytes.length > 64 ? sha256Bytes(keyBytes) : keyBytes;
+        const ipad = new Uint8Array(64 + msgBytes.length);
+        const opad = new Uint8Array(64 + 32);
+        for (let i = 0; i < 64; i++) {
+          const kb = i < k.length ? k[i] : 0;
+          ipad[i] = kb ^ 0x36;
+          opad[i] = kb ^ 0x5c;
+        }
+        ipad.set(msgBytes, 64);
+        const inner = sha256Bytes(ipad);
+        opad.set(inner, 64);
+        return sha256Bytes(opad);
+      }
+
+      function pbkdf2Sha256HexFallback(passwordStr, saltStr, iterations) {
+        const enc = new TextEncoder();
+        const passBytes = enc.encode(passwordStr);
+        const saltBytes = enc.encode(saltStr);
+        const block1 = new Uint8Array(saltBytes.length + 4);
+        block1.set(saltBytes, 0);
+        block1[saltBytes.length + 3] = 1;
+        let u = hmacSha256Bytes(passBytes, block1);
+        const t = new Uint8Array(u);
+        for (let i = 1; i < iterations; i++) {
+          u = hmacSha256Bytes(passBytes, u);
+          for (let j = 0; j < 32; j++) t[j] ^= u[j];
+        }
+        return bytesToHex(t);
+      }
+
+      async function pbkdf2Sha256Hex(passwordStr, saltStr, iterations) {
+        const pass = String(passwordStr || '').trim();
+        const salt = String(saltStr || '');
+        const iters = Number(iterations) || PBKDF2_ITERATIONS;
+        try {
+          if (window.crypto && window.crypto.subtle) {
+            const enc = new TextEncoder();
+            const keyMaterial = await window.crypto.subtle.importKey(
+              'raw',
+              enc.encode(pass),
+              'PBKDF2',
+              false,
+              ['deriveBits']
+            );
+            const derived = await window.crypto.subtle.deriveBits(
+              { name: 'PBKDF2', salt: enc.encode(salt), iterations: iters, hash: 'SHA-256' },
+              keyMaterial,
+              256
+            );
+            return bytesToHex(new Uint8Array(derived));
+          }
+        } catch {}
+        return pbkdf2Sha256HexFallback(pass, salt, iters);
+      }
+
+      function safeEqualHex(a, b) {
+        const sa = String(a || '').toLowerCase();
+        const sb = String(b || '').toLowerCase();
+        if (sa.length !== sb.length || sa.length === 0) return false;
+        let diff = 0;
+        for (let i = 0; i < sa.length; i++) {
+          diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+        }
+        return diff === 0;
+      }
+
+      function generateSaltHex() {
+        const bytes = new Uint8Array(16);
+        if (window.crypto && window.crypto.getRandomValues) {
+          window.crypto.getRandomValues(bytes);
+        } else {
+          for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        return bytesToHex(bytes);
+      }
+
+      function getAuthConfig() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.authConfig);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.salt && /^[a-f0-9]{64}$/i.test(parsed.hash) && parsed.iterations >= 10000) {
+              return parsed;
+            }
+          }
+        } catch {}
+        return DEFAULT_AUTH;
+      }
+
+      function hashDeviceToken(token) {
+        return sha256Hex(`${DEVICE_KEY_SALT}:${String(token || '').trim()}`);
+      }
+
+      function isValidDeviceToken(token) {
+        return Boolean(token) && safeEqualHex(hashDeviceToken(token), OWNER_DEVICE_KEY_HASH);
+      }
+
+      function getSavedDeviceToken() {
+        try {
+          const tok = localStorage.getItem(STORAGE_KEYS.deviceToken) || '';
+          return isValidDeviceToken(tok) ? tok : '';
+        } catch {
+          return '';
+        }
+      }
+
+      function isStrictKeyMode() {
+        try {
+          return localStorage.getItem(STORAGE_KEYS.strictKeyMode) === '1';
+        } catch {
+          return false;
+        }
+      }
+
+      function hasTrustedDeviceBypass() {
+        return !isStrictKeyMode() && Boolean(getSavedDeviceToken());
+      }
+
+      // Limpiar posibles rastros de claves heredadas débiles
+      try {
+        localStorage.removeItem('agendate_admin_pin');
+        localStorage.removeItem('acicalate_admin_pin_hash_v2');
+      } catch {}
 
       // =======================================================================
-      // CATÁLOGO LIMPIO (SIN DESCRIPCIONES NI TIPOS DE CORTE)
+      // CATÁLOGO (CORTE Y CORTE CON CERVEZA = 30 MIN)
       // =======================================================================
       const INITIAL_SERVICES = [
-        { id: 'srv-corte-cerveza', type: 'service', name: 'Corte con Cerveza', duration: 45, price: 30000 },
-        { id: 'srv-corte', type: 'service', name: 'Corte', duration: 45, price: 28000 },
+        { id: 'srv-corte-cerveza', type: 'service', name: 'Corte con Cerveza', duration: 30, price: 30000 },
+        { id: 'srv-corte', type: 'service', name: 'Corte', duration: 30, price: 28000 },
         { id: 'srv-barba', type: 'service', name: 'Barba', duration: 30, price: 20000 },
         { id: 'srv-corte-barba', type: 'service', name: 'Corte con Barba', duration: 60, price: 40000 },
         { id: 'srv-cejas', type: 'service', name: 'Cejas', duration: 15, price: 8000 },
         { id: 'srv-mascarilla', type: 'service', name: 'Mascarilla', duration: 15, price: 10000 },
 
         // MEMBRESÍAS SOLO CORTE (10% OFF)
-        { id: 'mem-2', type: 'membership', membershipGroup: 'corte', name: 'Membresía 2 Cortes / mes', duration: 45, regularPrice: 56000, price: 50400 },
-        { id: 'mem-3', type: 'membership', membershipGroup: 'corte', name: 'Membresía 3 Cortes / mes', duration: 45, regularPrice: 84000, price: 75600 },
-        { id: 'mem-4', type: 'membership', membershipGroup: 'corte', name: 'Membresía 4 Cortes / mes', duration: 45, regularPrice: 112000, price: 100800 },
-        { id: 'mem-5', type: 'membership', membershipGroup: 'corte', name: 'Membresía 5 Cortes / mes', duration: 45, regularPrice: 140000, price: 126000 },
+        { id: 'mem-2', type: 'membership', membershipGroup: 'corte', name: 'Membresía 2 Cortes / mes', duration: 30, regularPrice: 56000, price: 50400 },
+        { id: 'mem-3', type: 'membership', membershipGroup: 'corte', name: 'Membresía 3 Cortes / mes', duration: 30, regularPrice: 84000, price: 75600 },
+        { id: 'mem-4', type: 'membership', membershipGroup: 'corte', name: 'Membresía 4 Cortes / mes', duration: 30, regularPrice: 112000, price: 100800 },
+        { id: 'mem-5', type: 'membership', membershipGroup: 'corte', name: 'Membresía 5 Cortes / mes', duration: 30, regularPrice: 140000, price: 126000 },
 
         // MEMBRESÍAS CORTE CON BARBA (10% OFF)
         { id: 'mem-cb-2', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 2 Cortes + Barba / mes', duration: 60, regularPrice: 80000, price: 72000 },
@@ -169,6 +310,27 @@
         { id: 'mem-cb-4', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 4 Cortes + Barba / mes', duration: 60, regularPrice: 160000, price: 144000 },
         { id: 'mem-cb-5', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 5 Cortes + Barba / mes', duration: 60, regularPrice: 200000, price: 180000 }
       ];
+
+      function loadServicesWithMigration() {
+        try {
+          const rawV6 = localStorage.getItem(STORAGE_KEYS.services);
+          if (rawV6) {
+            const parsed = JSON.parse(rawV6);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          }
+          const rawV5 = localStorage.getItem('acicalate_services_v5');
+          if (rawV5) {
+            const parsedV5 = JSON.parse(rawV5);
+            if (Array.isArray(parsedV5) && parsedV5.length > 0) {
+              const idsTo30 = new Set(['srv-corte-cerveza', 'srv-corte', 'mem-2', 'mem-3', 'mem-4', 'mem-5']);
+              const migrated = parsedV5.map(s => (idsTo30.has(s.id) ? { ...s, duration: 30 } : s));
+              localStorage.setItem(STORAGE_KEYS.services, JSON.stringify(migrated));
+              return migrated;
+            }
+          }
+        } catch {}
+        return INITIAL_SERVICES;
+      }
 
       // --- UTILIDADES ---
       function escapeHtml(str) {
@@ -193,6 +355,20 @@
         return clean;
       }
 
+      function validatePhoneNumber(phone) {
+        const digits = String(phone || '').replace(/\D/g, '');
+        if (digits.length < 7 || digits.length > 15) {
+          return { ok: false, clean: digits, error: 'Ingresa un número de WhatsApp válido (mínimo 10 dígitos en Colombia).' };
+        }
+        if (digits.startsWith('3') && digits.length !== 10) {
+          return { ok: false, clean: digits, error: 'Los celulares en Colombia tienen 10 dígitos (ej. 3001234567).' };
+        }
+        if (/^(\d)\1+$/.test(digits)) {
+          return { ok: false, clean: digits, error: 'Ingresa un número de WhatsApp real.' };
+        }
+        return { ok: true, clean: digits };
+      }
+
       function encodeBookingPayload(apt) {
         try {
           return btoa(encodeURIComponent(JSON.stringify(apt)));
@@ -213,6 +389,13 @@
 
       function getTodayStr() {
         const now = new Date();
+        const offset = now.getTimezoneOffset();
+        return new Date(now.getTime() - offset * 60000).toISOString().split('T')[0];
+      }
+
+      function getTomorrowStr() {
+        const now = new Date();
+        now.setDate(now.getDate() + 1);
         const offset = now.getTimezoneOffset();
         return new Date(now.getTime() - offset * 60000).toISOString().split('T')[0];
       }
@@ -253,6 +436,12 @@
         const displayH = h % 12 === 0 ? 12 : h % 12;
         const displayM = m < 10 ? `0${m}` : m;
         return `${displayH}:${displayM} ${period}`;
+      }
+
+      function formatTimeRange(startMin, durationMin) {
+        const start = Number(startMin) || 0;
+        const dur = Math.max(15, Number(durationMin) || 30);
+        return `${minutesToTime(start)} – ${minutesToTime(start + dur)}`;
       }
 
       function loadStorage(key, fallback, legacyKey) {
@@ -413,9 +602,12 @@
           notify(`Excel descargado (${EXCEL_FILENAME})`);
           return;
         }
-        // Fallback CSV UTF-8 BOM si no hay internet para SheetJS
         const rows = buildExcelRows(appointments);
-        const headers = Object.keys(rows[0] || { 'Código': '', 'Fecha': '', 'Hora': '', 'Cliente': '', 'WhatsApp': '', 'Tipo': '', 'Servicios / Membresía': '', 'Detallanos lo que quieres': '', 'Duración (min)': '', 'Total (COP)': '', 'Estado': '', 'Método de Pago': '', 'Fecha Registro': '' });
+        const headers = Object.keys(rows[0] || {
+          'Código': '', 'Fecha': '', 'Hora': '', 'Cliente': '', 'WhatsApp': '',
+          'Tipo': '', 'Servicios / Membresía': '', 'Detallanos lo que quieres': '',
+          'Duración (min)': '', 'Total (COP)': '', 'Estado': '', 'Método de Pago': '', 'Fecha Registro': ''
+        });
         const csvLines = [headers.join(';')].concat(
           rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(';'))
         );
@@ -542,14 +734,21 @@
         saveStorage(STORAGE_KEYS.pinLock, lockObj);
       }
 
+      const savedProfile = loadStorage(STORAGE_KEYS.clientProfile, { name: '', phone: '' });
+
       const state = {
         activeView: 'client', // 'client' | 'admin'
         isAdminUnlocked: isAdminSessionValid(),
         showPinModal: false,
         pinError: '',
-        adminTab: 'agenda', // 'agenda' | 'blocks' | 'services' | 'crm' | 'excel'
+        authBusy: false,
+        showAuthKeyPlain: false,
+        loadedDeviceToken: getSavedDeviceToken(),
+        loadedDeviceKeyLabel: getSavedDeviceToken() ? 'Dispositivo autorizado' : '',
+        trustThisDevice: true,
+        adminTab: 'agenda', // 'agenda' | 'blocks' | 'services' | 'crm' | 'excel' | 'security'
 
-        services: loadStorage(STORAGE_KEYS.services, INITIAL_SERVICES),
+        services: loadServicesWithMigration(),
         appointments: loadStorage(STORAGE_KEYS.appointments, [], 'agendate_appointments_v4'),
         blocks: loadStorage(STORAGE_KEYS.blocks, [], 'agendate_blocks_v4'),
 
@@ -557,19 +756,41 @@
         membershipSubFilter: 'all', // 'all' | 'corte' | 'corte-barba'
         selectedItemIds: ['srv-corte'],
         selectedDate: getTodayStr(),
+        dateManuallyPicked: false,
+        autoAdvancedNote: '',
         selectedStartMin: null,
-        clientName: '',
-        clientPhone: '',
+        clientName: savedProfile.name || '',
+        clientPhone: savedProfile.phone || '',
         clientNotes: '',
         bookingStep: 1, // 1 | 3
         confirmedBooking: null,
         bookingError: '',
+        isSubmitting: false,
 
         adminDateFilter: getTodayStr(),
+        adminStatusFilter: 'all', // 'all' | 'Pendiente' | 'Completada' | 'Cancelada'
+        adminAgendaSearch: '',
+        confirmDeleteAptId: null,
+
         paymentModalAptId: null,
         selectedPaymentMethod: 'Efectivo',
-        showChangePinModal: false,
+
+        rescheduleAptId: null,
+        rescheduleDate: getTodayStr(),
+        rescheduleStartMin: null,
+
+        showManualAptModal: false,
+        manualAptName: '',
+        manualAptPhone: '',
+        manualAptNotes: '',
+        manualAptServiceIds: ['srv-corte'],
+        manualAptDate: getTodayStr(),
+        manualAptStartMin: null,
+        manualAptAllowOverride: false,
+        manualAptError: '',
+
         changePinError: '',
+        changePinSuccess: '',
 
         blockDate: getTodayStr(),
         blockFullDay: false,
@@ -580,7 +801,7 @@
         editingServiceId: null,
         srvFormType: 'service',
         srvFormName: '',
-        srvFormDuration: 45,
+        srvFormDuration: 30,
         srvFormRegularPrice: 56000,
         srvFormPrice: 28000,
 
@@ -593,12 +814,10 @@
         excelWebhookUrl: localStorage.getItem(STORAGE_KEYS.webhook) || ''
       };
 
-      // Asegurar que la selección inicial exista
       if (!state.selectedItemIds.some(id => state.services.some(s => s.id === id)) && state.services.length > 0) {
         state.selectedItemIds = [state.services[0].id];
       }
 
-      // Cargar handle de Excel de escritorio si existe
       loadDesktopHandle().then(h => {
         if (h) {
           state.desktopExcelHandle = h;
@@ -606,53 +825,187 @@
         }
       });
 
-      // Importar cita desde ?cita=... con validación estricta
-      (function checkUrlSharedBooking() {
+      // --- LÓGICA DE SELECCIÓN Y DISPONIBILIDAD ---
+      function getSelectedItems() {
+        return state.selectedItemIds
+          .map(id => state.services.find(s => s.id === id))
+          .filter(Boolean);
+      }
+
+      function getSelectionSummary() {
+        const items = getSelectedItems();
+        const totalPrice = items.reduce((acc, item) => acc + (Number(item.price) || 0), 0);
+        const totalRegularPrice = items.reduce((acc, item) => acc + (Number(item.regularPrice || item.price) || 0), 0);
+        const totalDuration = items.reduce((acc, item) => acc + (Number(item.duration) || 30), 0);
+        const hasMembership = items.some(item => item.type === 'membership');
+        return {
+          items,
+          totalPrice,
+          totalRegularPrice: totalRegularPrice > totalPrice ? totalRegularPrice : null,
+          totalDuration,
+          hasMembership
+        };
+      }
+
+      function getAvailableSlots(targetDate = state.selectedDate, durationOverride = null, excludeAptId = null) {
+        const duration = Math.max(15, Number(durationOverride || getSelectionSummary().totalDuration) || 30);
+        const slots = [];
+        const todayStr = getTodayStr();
+        const now = new Date();
+        const currentMinutesNow = now.getHours() * 60 + now.getMinutes();
+        const dayWorkEndMin = getWorkEndMin(targetDate);
+
+        const dayAppointments = state.appointments.filter(
+          a => a.date === targetDate && a.status !== 'Cancelada' && a.id !== excludeAptId
+        );
+        const dayBlocks = state.blocks.filter(b => b.date === targetDate);
+        if (dayBlocks.some(b => b.fullDay)) return [];
+
+        for (let start = WORK_START_MIN; start + duration <= dayWorkEndMin; start += SLOT_STEP_MIN) {
+          const end = start + duration;
+          if (targetDate === todayStr && start <= currentMinutesNow + MIN_TODAY_LEAD_MIN) continue;
+
+          const overlapsApt = dayAppointments.some(apt => {
+            const aptStart = Number(apt.startMinutes) || 0;
+            const aptEnd = aptStart + Math.max(15, Number(apt.duration) || 30);
+            return start < aptEnd && end > aptStart;
+          });
+          if (overlapsApt) continue;
+
+          const overlapsBlock = dayBlocks.some(blk => start < blk.endMinutes && end > blk.startMinutes);
+          if (overlapsBlock) continue;
+
+          slots.push({
+            startMinutes: start,
+            endMinutes: end,
+            label: minutesToTime(start)
+          });
+        }
+        return slots;
+      }
+
+      function findFirstAvailableDaySlot(durationOverride = null) {
+        const days = getNext14Days();
+        const dur = Math.max(15, Number(durationOverride || getSelectionSummary().totalDuration) || 30);
+        for (const day of days) {
+          const daySlots = getAvailableSlots(day.iso, dur);
+          if (daySlots.length > 0) {
+            return {
+              date: day.iso,
+              dayName: day.dayName,
+              dayNumber: day.dayNumber,
+              monthName: day.monthName,
+              startMinutes: daySlots[0].startMinutes,
+              label: daySlots[0].label
+            };
+          }
+        }
+        return null;
+      }
+
+      function ensureBestAvailableDate() {
+        if (state.dateManuallyPicked) return;
+        const currentSlots = getAvailableSlots(state.selectedDate);
+        if (currentSlots.length > 0) {
+          state.autoAdvancedNote = '';
+          return;
+        }
+        const nextAvail = findFirstAvailableDaySlot();
+        if (nextAvail && nextAvail.date !== state.selectedDate) {
+          const wasToday = state.selectedDate === getTodayStr();
+          state.selectedDate = nextAvail.date;
+          state.selectedStartMin = null;
+          state.autoAdvancedNote = wasToday
+            ? `Hoy ya no hay turnos disponibles; te mostramos el próximo día libre (${formatDateSpanish(nextAvail.date)}).`
+            : '';
+        }
+      }
+
+      function hasAppointmentConflict(apt) {
+        if (!apt || apt.status === 'Cancelada') return false;
+        const aStart = Number(apt.startMinutes) || 0;
+        const aEnd = aStart + Math.max(15, Number(apt.duration) || 30);
+        const overlapsOther = state.appointments.some(other => {
+          if (other.id === apt.id || other.date !== apt.date || other.status === 'Cancelada') return false;
+          const oStart = Number(other.startMinutes) || 0;
+          const oEnd = oStart + Math.max(15, Number(other.duration) || 30);
+          return aStart < oEnd && aEnd > oStart;
+        });
+        if (overlapsOther) return true;
+        const overlapsBlock = state.blocks.some(b => {
+          if (b.date !== apt.date) return false;
+          if (b.fullDay) return true;
+          return aStart < b.endMinutes && aEnd > b.startMinutes;
+        });
+        return overlapsBlock;
+      }
+
+      // Importar cita desde ?cita=... y detectar acceso secreto #admin-cosmicos / ?acceso=cosmicos
+      (function handleUrlParams() {
         try {
           const params = new URLSearchParams(window.location.search);
-          const encoded = params.get('cita');
-          if (!encoded) return;
-          const decoded = JSON.parse(decodeURIComponent(atob(encoded)));
-          if (
-            decoded &&
-            typeof decoded.id === 'string' &&
-            typeof decoded.date === 'string' &&
-            /^\d{4}-\d{2}-\d{2}$/.test(decoded.date) &&
-            Number.isFinite(Number(decoded.startMinutes)) &&
-            typeof decoded.clientName === 'string'
-          ) {
-            const safeApt = {
-              id: decoded.id.slice(0, 40),
-              code: String(decoded.code || `AC-${Math.floor(1000 + Math.random() * 9000)}`).slice(0, 16),
-              serviceIds: Array.isArray(decoded.serviceIds) ? decoded.serviceIds.slice(0, 20).map(String) : [],
-              serviceName: String(decoded.serviceName || 'Servicio').slice(0, 200),
-              bookingType: decoded.bookingType === 'membership' ? 'membership' : 'service',
-              duration: Math.min(480, Math.max(5, Number(decoded.duration) || 30)),
-              price: Math.max(0, Number(decoded.price) || 0),
-              regularPrice: decoded.regularPrice ? Math.max(0, Number(decoded.regularPrice)) : null,
-              date: decoded.date,
-              startMinutes: Math.min(1410, Math.max(0, Math.round(Number(decoded.startMinutes)))),
-              clientName: decoded.clientName.trim().slice(0, 80),
-              clientPhone: String(decoded.clientPhone || '').replace(/\D/g, '').slice(0, 20),
-              clientNotes: String(decoded.clientNotes || '').trim().slice(0, 500),
-              status: 'Pendiente',
-              paymentMethod: null,
-              createdAt: Number(decoded.createdAt) || Date.now()
-            };
+          const hash = (window.location.hash || '').toLowerCase();
+          const wantSecretAdmin = hash === '#admin-cosmicos' || params.get('acceso') === 'cosmicos';
 
-            if (!state.appointments.some(a => a.id === safeApt.id)) {
-              state.appointments.unshift(safeApt);
-              saveStorage(STORAGE_KEYS.appointments, state.appointments);
-              autoSyncExcel(state.appointments, safeApt);
+          const encoded = params.get('cita');
+          if (encoded) {
+            const decoded = JSON.parse(decodeURIComponent(atob(encoded)));
+            if (
+              decoded &&
+              typeof decoded.id === 'string' &&
+              typeof decoded.date === 'string' &&
+              /^\d{4}-\d{2}-\d{2}$/.test(decoded.date) &&
+              Number.isFinite(Number(decoded.startMinutes)) &&
+              typeof decoded.clientName === 'string'
+            ) {
+              const safeApt = {
+                id: decoded.id.slice(0, 40),
+                code: String(decoded.code || `AC-${Math.floor(1000 + Math.random() * 9000)}`).slice(0, 16),
+                serviceIds: Array.isArray(decoded.serviceIds) ? decoded.serviceIds.slice(0, 20).map(String) : [],
+                serviceName: String(decoded.serviceName || 'Servicio').slice(0, 200),
+                bookingType: decoded.bookingType === 'membership' ? 'membership' : 'service',
+                duration: Math.min(480, Math.max(15, Number(decoded.duration) || 30)),
+                price: Math.max(0, Number(decoded.price) || 0),
+                regularPrice: decoded.regularPrice ? Math.max(0, Number(decoded.regularPrice)) : null,
+                date: decoded.date,
+                startMinutes: Math.min(1410, Math.max(0, Math.round(Number(decoded.startMinutes)))),
+                clientName: decoded.clientName.trim().slice(0, 80),
+                clientPhone: String(decoded.clientPhone || '').replace(/\D/g, '').slice(0, 20),
+                clientNotes: String(decoded.clientNotes || '').trim().slice(0, 500),
+                status: 'Pendiente',
+                paymentMethod: null,
+                createdAt: Number(decoded.createdAt) || Date.now()
+              };
+
+              if (!state.appointments.some(a => a.id === safeApt.id)) {
+                state.appointments.unshift(safeApt);
+                saveStorage(STORAGE_KEYS.appointments, state.appointments);
+                autoSyncExcel(state.appointments, safeApt);
+              }
+              state.adminDateFilter = safeApt.date;
+              state.toastMsg = hasAppointmentConflict(safeApt)
+                ? `Reserva ${safeApt.code} sincronizada (revisar posible cruce de horario)`
+                : `Reserva ${safeApt.code} sincronizada`;
             }
-            state.adminDateFilter = safeApt.date;
-            state.toastMsg = `Reserva ${safeApt.code} sincronizada`;
           }
-          if (window.history && window.history.replaceState) {
+
+          if (wantSecretAdmin) {
+            if (isAdminSessionValid()) {
+              state.isAdminUnlocked = true;
+              state.activeView = 'admin';
+              touchAdminSession();
+            } else {
+              state.showPinModal = true;
+            }
+          }
+
+          if ((encoded || wantSecretAdmin) && window.history && window.history.replaceState) {
             window.history.replaceState({}, '', window.location.pathname);
           }
         } catch {}
       })();
+
+      ensureBestAvailableDate();
 
       let toastTimer = null;
       function notify(msg) {
@@ -662,10 +1015,10 @@
         toastTimer = setTimeout(() => {
           state.toastMsg = '';
           render();
-        }, 3500);
+        }, 3800);
       }
 
-      // Auto-bloqueo por inactividad en Admin
+      // Auto-bloqueo por inactividad en Admin y cuenta regresiva del bloqueo por intentos
       setInterval(() => {
         if (state.isAdminUnlocked && !isAdminSessionValid()) {
           state.isAdminUnlocked = false;
@@ -688,65 +1041,17 @@
         }, { passive: true });
       });
 
-      // --- LÓGICA DE SELECCIÓN SUMATORIA ---
-      function getSelectedItems() {
-        return state.selectedItemIds
-          .map(id => state.services.find(s => s.id === id))
-          .filter(Boolean);
-      }
-
-      function getSelectionSummary() {
-        const items = getSelectedItems();
-        const totalPrice = items.reduce((acc, item) => acc + (Number(item.price) || 0), 0);
-        const totalRegularPrice = items.reduce((acc, item) => acc + (Number(item.regularPrice || item.price) || 0), 0);
-        const totalDuration = items.reduce((acc, item) => acc + (Number(item.duration) || 30), 0);
-        const hasMembership = items.some(item => item.type === 'membership');
-        return {
-          items,
-          totalPrice,
-          totalRegularPrice: totalRegularPrice > totalPrice ? totalRegularPrice : null,
-          totalDuration,
-          hasMembership
-        };
-      }
-
-      function getAvailableSlots() {
-        const summary = getSelectionSummary();
-        const duration = Math.max(15, summary.totalDuration || 30);
-        const slots = [];
-        const todayStr = getTodayStr();
-        const now = new Date();
-        const currentMinutesNow = now.getHours() * 60 + now.getMinutes();
-        const dayWorkEndMin = getWorkEndMin(state.selectedDate);
-
-        const dayAppointments = state.appointments.filter(
-          a => a.date === state.selectedDate && a.status !== 'Cancelada'
-        );
-        const dayBlocks = state.blocks.filter(b => b.date === state.selectedDate);
-        if (dayBlocks.some(b => b.fullDay)) return [];
-
-        for (let start = WORK_START_MIN; start + duration <= dayWorkEndMin; start += SLOT_STEP_MIN) {
-          const end = start + duration;
-          if (state.selectedDate === todayStr && start <= currentMinutesNow + 15) continue;
-
-          const overlapsApt = dayAppointments.some(apt => {
-            const aptStart = apt.startMinutes;
-            const aptEnd = apt.startMinutes + apt.duration;
-            return start < aptEnd && end > aptStart;
-          });
-          if (overlapsApt) continue;
-
-          const overlapsBlock = dayBlocks.some(blk => start < blk.endMinutes && end > blk.startMinutes);
-          if (overlapsBlock) continue;
-
-          slots.push({
-            startMinutes: start,
-            endMinutes: end,
-            label: minutesToTime(start)
-          });
+      // Atajo de teclado secreto para el dueño: Ctrl+Shift+A o Alt+Shift+A
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.altKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+          e.preventDefault();
+          ui.openSecretAdmin();
         }
-        return slots;
-      }
+      });
+
+      // --- CONTADOR DE TOQUES SECRETOS EN EL LOGO ---
+      let logoTapCount = 0;
+      let logoTapTimer = null;
 
       function getBookingSyncUrl(apt) {
         if (!window.location.protocol.startsWith('http')) return '';
@@ -760,13 +1065,14 @@
         const syncUrl = getBookingSyncUrl(apt);
         const syncFooter = syncUrl ? `\n\n📲 *Sync Admin:* ${syncUrl}` : '';
         const notesLine = apt.clientNotes ? `\n📝 *Detalles:* ${apt.clientNotes}` : '';
+        const timeRange = formatTimeRange(apt.startMinutes, apt.duration);
 
         return (isMem
           ? `Hola *AcicalaTÉ*, quiero activar mi *Membresía*:\n\n` +
             `👑 *Código:* ${apt.code}\n` +
             `🎟️ *Selección:* ${apt.serviceName}\n` +
             `📅 *1er Corte:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
-            `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
+            `⏰ *Hora:* ${timeRange} (${apt.duration} min)\n` +
             `👤 *Cliente:* ${apt.clientName}${notesLine}\n` +
             `💵 *Total:* ${formatCOP(apt.price)}\n\n` +
             `¡Nos vemos pronto!`
@@ -774,7 +1080,7 @@
             `🔖 *Código:* ${apt.code}\n` +
             `✂️ *Servicios:* ${apt.serviceName}\n` +
             `📅 *Fecha:* ${formatDateSpanish(apt.date)} (${apt.date})\n` +
-            `⏰ *Hora:* ${minutesToTime(apt.startMinutes)}\n` +
+            `⏰ *Hora:* ${timeRange} (${apt.duration} min)\n` +
             `👤 *Cliente:* ${apt.clientName}${notesLine}\n` +
             `💵 *Total:* ${formatCOP(apt.price)}\n\n` +
             `¡Nos vemos pronto!`) + syncFooter;
@@ -785,23 +1091,48 @@
       }
 
       // =======================================================================
-      // ACCIONES INTERFAZ (EXPUESTAS SIN FILTRAR ESTADO INTERNO)
+      // ACCIONES INTERFAZ (EXPUESTAS SIN FILTRAR SECRETOS)
       // =======================================================================
       const ui = {
+        handleLogoTap() {
+          logoTapCount += 1;
+          clearTimeout(logoTapTimer);
+          logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 2200);
+          if (logoTapCount >= 5) {
+            logoTapCount = 0;
+            clearTimeout(logoTapTimer);
+            ui.openSecretAdmin();
+          }
+        },
+
+        openSecretAdmin() {
+          if (isAdminSessionValid()) {
+            state.isAdminUnlocked = true;
+            state.activeView = 'admin';
+            touchAdminSession();
+            checkLocalBridgeHealth();
+            render();
+            return;
+          }
+          state.isAdminUnlocked = false;
+          state.pinError = '';
+          state.showAuthKeyPlain = false;
+          state.loadedDeviceToken = getSavedDeviceToken();
+          state.loadedDeviceKeyLabel = state.loadedDeviceToken ? 'Dispositivo autorizado' : '';
+          state.showPinModal = true;
+          render();
+          setTimeout(() => {
+            const inp = document.getElementById('pin-input');
+            if (inp) inp.focus();
+          }, 50);
+        },
+
         setView(view) {
           if (view === 'admin') {
-            if (!isAdminSessionValid()) {
-              state.isAdminUnlocked = false;
-              state.pinError = '';
-              state.showPinModal = true;
-              render();
-              setTimeout(() => {
-                const inp = document.getElementById('pin-input');
-                if (inp) inp.focus();
-              }, 50);
+            if (!state.isAdminUnlocked || !isAdminSessionValid()) {
+              ui.openSecretAdmin();
               return;
             }
-            state.isAdminUnlocked = true;
             touchAdminSession();
             checkLocalBridgeHealth();
           }
@@ -811,45 +1142,132 @@
 
         closePinModal() {
           state.showPinModal = false;
+          state.pinError = '';
+          state.authBusy = false;
           render();
         },
 
-        submitPin(e) {
+        toggleAuthKeyVisibility() {
+          const inp = document.getElementById('pin-input');
+          const curVal = inp ? inp.value : '';
+          state.showAuthKeyPlain = !state.showAuthKeyPlain;
+          render();
+          setTimeout(() => {
+            const newInp = document.getElementById('pin-input');
+            if (newInp) {
+              newInp.value = curVal;
+              newInp.focus();
+            }
+          }, 10);
+        },
+
+        toggleTrustDevice(checked) {
+          state.trustThisDevice = Boolean(checked);
+        },
+
+        resetSelectedDeviceKey() {
+          state.loadedDeviceToken = '';
+          state.loadedDeviceKeyLabel = '';
+          try { localStorage.removeItem(STORAGE_KEYS.deviceToken); } catch {}
+          render();
+        },
+
+        async handleKeyFileUpload(input) {
+          const file = input && input.files && input.files[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            let token = '';
+            try {
+              const parsed = JSON.parse(text);
+              token = String(parsed.token || parsed.key || '').trim();
+            } catch {
+              token = text.trim();
+            }
+            if (!isValidDeviceToken(token)) {
+              state.loadedDeviceToken = '';
+              state.loadedDeviceKeyLabel = '';
+              state.pinError = 'El archivo seleccionado no corresponde a la llave válida del propietario.';
+              render();
+              return;
+            }
+            state.loadedDeviceToken = token;
+            state.loadedDeviceKeyLabel = file.name;
+            state.pinError = '';
+            render();
+            setTimeout(() => {
+              const inp = document.getElementById('pin-input');
+              if (inp) inp.focus();
+            }, 30);
+          } catch {
+            state.pinError = 'No se pudo leer el archivo de llave.';
+            render();
+          }
+        },
+
+        async submitPin(e) {
           e.preventDefault();
+          if (state.authBusy) return;
+
           const lock = getLockState();
           const now = Date.now();
           if (lock.lockUntil && lock.lockUntil > now) {
             const secs = Math.ceil((lock.lockUntil - now) / 1000);
-            state.pinError = `Demasiados intentos. Espera ${secs}s.`;
+            state.pinError = `Acceso bloqueado temporalmente. Espera ${secs}s.`;
             return render();
           }
 
           const val = (document.getElementById('pin-input')?.value || '').trim();
           if (!val) {
-            state.pinError = 'Ingresa tu PIN.';
+            state.pinError = 'Ingresa tu Clave Maestra.';
             return render();
           }
 
-          if (hashPin(val) === getStoredPinHash()) {
-            saveLockState({ attempts: 0, lockUntil: 0, lockLevel: 0 });
-            state.isAdminUnlocked = true;
-            state.showPinModal = false;
-            state.pinError = '';
-            state.activeView = 'admin';
-            touchAdminSession();
-            checkLocalBridgeHealth();
-            notify('Bienvenido al Panel Admin');
-          } else {
+          const needsFile = !hasTrustedDeviceBypass();
+          const activeToken = state.loadedDeviceToken || (needsFile ? '' : getSavedDeviceToken());
+
+          if (!isValidDeviceToken(activeToken)) {
+            state.pinError = 'Debes cargar tu archivo Llave_Admin_AcicalaTE.key para autorizar este acceso.';
+            return render();
+          }
+
+          state.authBusy = true;
+          state.pinError = '';
+          render();
+
+          try {
+            const authCfg = getAuthConfig();
+            const derivedHex = await pbkdf2Sha256Hex(val, authCfg.salt, authCfg.iterations);
+            const passOk = safeEqualHex(derivedHex, authCfg.hash);
+
+            if (passOk && isValidDeviceToken(activeToken)) {
+              saveLockState({ attempts: 0, lockUntil: 0, lockLevel: 0 });
+              if (state.trustThisDevice && !isStrictKeyMode()) {
+                try { localStorage.setItem(STORAGE_KEYS.deviceToken, activeToken); } catch {}
+              }
+              state.isAdminUnlocked = true;
+              state.showPinModal = false;
+              state.pinError = '';
+              state.authBusy = false;
+              state.activeView = 'admin';
+              touchAdminSession();
+              checkLocalBridgeHealth();
+              notify('Bienvenido al Panel Admin');
+              return;
+            }
+
             const attempts = (lock.attempts || 0) + 1;
             if (attempts >= MAX_FAILED_ATTEMPTS) {
               const level = (lock.lockLevel || 0) + 1;
               const waitMs = BASE_LOCKOUT_MS * Math.pow(2, level - 1);
-              saveLockState({ attempts: 0, lockUntil: now + waitMs, lockLevel: level });
+              saveLockState({ attempts: 0, lockUntil: Date.now() + waitMs, lockLevel: level });
               state.pinError = `Acceso bloqueado por ${Math.round(waitMs / 1000)}s por seguridad.`;
             } else {
               saveLockState({ attempts, lockUntil: 0, lockLevel: lock.lockLevel || 0 });
-              state.pinError = `PIN incorrecto (${MAX_FAILED_ATTEMPTS - attempts} intentos restantes).`;
+              state.pinError = `Credenciales incorrectas (${MAX_FAILED_ATTEMPTS - attempts} intentos restantes).`;
             }
+          } finally {
+            state.authBusy = false;
             render();
           }
         },
@@ -872,7 +1290,6 @@
           if (exists) {
             state.selectedItemIds = state.selectedItemIds.filter(x => x !== id);
           } else if (item.type === 'membership') {
-            // Permitir 1 membresía a la vez + cualquier servicio adicional
             state.selectedItemIds = state.selectedItemIds.filter(x => {
               const s = state.services.find(srv => srv.id === x);
               return s && s.type !== 'membership';
@@ -882,6 +1299,7 @@
             state.selectedItemIds.push(id);
           }
 
+          ensureBestAvailableDate();
           const slots = getAvailableSlots();
           if (!slots.some(s => s.startMinutes === state.selectedStartMin)) {
             state.selectedStartMin = null;
@@ -900,12 +1318,24 @@
 
         selectDate(iso) {
           state.selectedDate = iso;
+          state.dateManuallyPicked = true;
+          state.autoAdvancedNote = '';
           state.selectedStartMin = null;
           render();
         },
 
         selectSlot(startMin) {
           state.selectedStartMin = startMin;
+          state.bookingError = '';
+          render();
+        },
+
+        pickQuickSlot(isoDate, startMin) {
+          state.selectedDate = isoDate;
+          state.dateManuallyPicked = true;
+          state.autoAdvancedNote = '';
+          state.selectedStartMin = startMin;
+          state.bookingError = '';
           render();
         },
 
@@ -917,7 +1347,9 @@
 
         submitBooking(e) {
           e.preventDefault();
+          if (state.isSubmitting) return;
           state.bookingError = '';
+
           const summary = getSelectionSummary();
           if (summary.items.length === 0) {
             state.bookingError = 'Selecciona al menos un servicio o membresía.';
@@ -927,46 +1359,75 @@
             state.bookingError = 'Selecciona una hora disponible.';
             return render();
           }
-          if (state.clientName.trim().length < 2) {
-            state.bookingError = 'Ingresa tu nombre.';
+
+          // Re-validar disponibilidad en tiempo real (evita horas vencidas o cruces)
+          const liveSlots = getAvailableSlots(state.selectedDate, summary.totalDuration);
+          if (!liveSlots.some(s => s.startMinutes === state.selectedStartMin)) {
+            state.selectedStartMin = null;
+            state.bookingError = 'Ese horario ya no está disponible. Elige otro turno libre.';
             return render();
           }
-          const cleanPhone = state.clientPhone.replace(/\D/g, '');
-          if (cleanPhone.length < 7) {
-            state.bookingError = 'Ingresa un WhatsApp válido (mínimo 7 dígitos).';
+
+          const cleanName = state.clientName.trim();
+          if (cleanName.length < 2) {
+            state.bookingError = 'Ingresa tu nombre completo.';
             return render();
           }
 
-          const randomCode = `AC-${Math.floor(1000 + Math.random() * 9000)}`;
-          const combinedName = summary.items.map(i => i.name).join(' + ');
+          const phoneCheck = validatePhoneNumber(state.clientPhone);
+          if (!phoneCheck.ok) {
+            state.bookingError = phoneCheck.error;
+            return render();
+          }
 
-          const newApt = {
-            id: `APT-${Date.now()}`,
-            code: randomCode,
-            serviceIds: summary.items.map(i => i.id),
-            serviceName: combinedName,
-            bookingType: summary.hasMembership ? 'membership' : 'service',
-            duration: summary.totalDuration,
-            price: summary.totalPrice,
-            regularPrice: summary.totalRegularPrice,
-            date: state.selectedDate,
-            startMinutes: state.selectedStartMin,
-            clientName: state.clientName.trim(),
-            clientPhone: cleanPhone,
-            clientNotes: state.clientNotes.trim(),
-            status: 'Pendiente',
-            paymentMethod: null,
-            createdAt: Date.now()
-          };
+          // Evitar duplicados exactos o doble reserva del mismo cliente en el mismo horario
+          const existingSame = state.appointments.find(a =>
+            a.status === 'Pendiente' &&
+            a.date === state.selectedDate &&
+            a.clientPhone === phoneCheck.clean &&
+            a.startMinutes === state.selectedStartMin
+          );
+          if (existingSame) {
+            state.bookingError = `Ya tienes una reserva activa en ese horario (Código ${existingSame.code}).`;
+            return render();
+          }
 
-          state.appointments.unshift(newApt);
-          saveStorage(STORAGE_KEYS.appointments, state.appointments);
-          autoSyncExcel(state.appointments, newApt);
+          state.isSubmitting = true;
+          try {
+            const randomCode = `AC-${Math.floor(1000 + Math.random() * 9000)}`;
+            const combinedName = summary.items.map(i => i.name).join(' + ');
 
-          state.confirmedBooking = newApt;
-          state.bookingStep = 3;
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          notify('¡Cita confirmada!');
+            const newApt = {
+              id: `APT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              code: randomCode,
+              serviceIds: summary.items.map(i => i.id),
+              serviceName: combinedName,
+              bookingType: summary.hasMembership ? 'membership' : 'service',
+              duration: summary.totalDuration,
+              price: summary.totalPrice,
+              regularPrice: summary.totalRegularPrice,
+              date: state.selectedDate,
+              startMinutes: state.selectedStartMin,
+              clientName: cleanName,
+              clientPhone: phoneCheck.clean,
+              clientNotes: state.clientNotes.trim(),
+              status: 'Pendiente',
+              paymentMethod: null,
+              createdAt: Date.now()
+            };
+
+            state.appointments.unshift(newApt);
+            saveStorage(STORAGE_KEYS.appointments, state.appointments);
+            saveStorage(STORAGE_KEYS.clientProfile, { name: cleanName, phone: phoneCheck.clean });
+            autoSyncExcel(state.appointments, newApt);
+
+            state.confirmedBooking = newApt;
+            state.bookingStep = 3;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            notify('¡Cita confirmada!');
+          } finally {
+            state.isSubmitting = false;
+          }
         },
 
         copyBookingText() {
@@ -991,13 +1452,16 @@
           state.clientNotes = '';
           state.confirmedBooking = null;
           state.bookingError = '';
+          state.dateManuallyPicked = false;
+          ensureBestAvailableDate();
           render();
         },
 
         // --- ADMIN ---
         setAdminTab(tab) {
-          if (!state.isAdminUnlocked) return;
+          if (!state.isAdminUnlocked || !isAdminSessionValid()) return;
           state.adminTab = tab;
+          state.confirmDeleteAptId = null;
           if (tab === 'excel') checkLocalBridgeHealth();
           render();
         },
@@ -1007,7 +1471,18 @@
           render();
         },
 
+        setAdminStatusFilter(val) {
+          state.adminStatusFilter = val;
+          render();
+        },
+
+        setAdminAgendaSearch(val) {
+          state.adminAgendaSearch = val;
+          render();
+        },
+
         openPaymentModal(aptId) {
+          if (!state.isAdminUnlocked) return;
           state.paymentModalAptId = aptId;
           state.selectedPaymentMethod = 'Efectivo';
           render();
@@ -1024,6 +1499,7 @@
         },
 
         confirmPayment() {
+          if (!state.isAdminUnlocked) return;
           const targetId = state.paymentModalAptId;
           state.appointments = state.appointments.map(a =>
             a.id === targetId
@@ -1038,6 +1514,17 @@
         },
 
         changeAptStatus(aptId, newStatus) {
+          if (!state.isAdminUnlocked) return;
+          if (newStatus === 'Pendiente') {
+            const target = state.appointments.find(a => a.id === aptId);
+            if (target) {
+              const slots = getAvailableSlots(target.date, target.duration, target.id);
+              if (!slots.some(s => s.startMinutes === target.startMinutes)) {
+                notify('Ese horario ya fue ocupado o bloqueado; usa Reprogramar');
+                return;
+              }
+            }
+          }
           state.appointments = state.appointments.map(a =>
             a.id === aptId ? { ...a, status: newStatus } : a
           );
@@ -1047,53 +1534,275 @@
           notify(`Estado actualizado: ${newStatus}`);
         },
 
+        askDeleteApt(aptId) {
+          state.confirmDeleteAptId = aptId;
+          render();
+        },
+
+        cancelDeleteApt() {
+          state.confirmDeleteAptId = null;
+          render();
+        },
+
+        deleteApt(aptId) {
+          if (!state.isAdminUnlocked) return;
+          state.appointments = state.appointments.filter(a => a.id !== aptId);
+          state.confirmDeleteAptId = null;
+          saveStorage(STORAGE_KEYS.appointments, state.appointments);
+          autoSyncExcel(state.appointments, null);
+          notify('Cita eliminada');
+        },
+
+        // --- REPROGRAMAR CITA ---
+        openRescheduleModal(aptId) {
+          if (!state.isAdminUnlocked) return;
+          const apt = state.appointments.find(a => a.id === aptId);
+          if (!apt) return;
+          state.rescheduleAptId = aptId;
+          state.rescheduleDate = apt.date >= getTodayStr() ? apt.date : getTodayStr();
+          state.rescheduleStartMin = null;
+          render();
+        },
+
+        closeRescheduleModal() {
+          state.rescheduleAptId = null;
+          state.rescheduleStartMin = null;
+          render();
+        },
+
+        setRescheduleDate(iso) {
+          state.rescheduleDate = iso;
+          state.rescheduleStartMin = null;
+          render();
+        },
+
+        setRescheduleSlot(min) {
+          state.rescheduleStartMin = min;
+          render();
+        },
+
+        saveReschedule(e) {
+          e.preventDefault();
+          if (!state.isAdminUnlocked) return;
+          const apt = state.appointments.find(a => a.id === state.rescheduleAptId);
+          if (!apt || state.rescheduleStartMin === null) return;
+
+          state.appointments = state.appointments.map(a =>
+            a.id === apt.id
+              ? { ...a, date: state.rescheduleDate, startMinutes: state.rescheduleStartMin, status: a.status === 'Cancelada' ? 'Pendiente' : a.status }
+              : a
+          );
+          saveStorage(STORAGE_KEYS.appointments, state.appointments);
+          const updated = state.appointments.find(a => a.id === apt.id);
+          autoSyncExcel(state.appointments, updated);
+          state.adminDateFilter = state.rescheduleDate;
+          state.rescheduleAptId = null;
+          state.rescheduleStartMin = null;
+          notify('Cita reprogramada');
+        },
+
+        // --- CITA MANUAL EN ADMIN ---
+        openManualAptModal() {
+          if (!state.isAdminUnlocked) return;
+          state.showManualAptModal = true;
+          state.manualAptName = '';
+          state.manualAptPhone = '';
+          state.manualAptNotes = '';
+          state.manualAptServiceIds = state.services.length ? [state.services[0].id] : [];
+          state.manualAptDate = state.adminDateFilter || getTodayStr();
+          state.manualAptStartMin = null;
+          state.manualAptAllowOverride = false;
+          state.manualAptError = '';
+          render();
+        },
+
+        closeManualAptModal() {
+          state.showManualAptModal = false;
+          render();
+        },
+
+        updateManualField(field, val) {
+          state[field] = val;
+        },
+
+        toggleManualService(id) {
+          if (state.manualAptServiceIds.includes(id)) {
+            state.manualAptServiceIds = state.manualAptServiceIds.filter(x => x !== id);
+          } else {
+            state.manualAptServiceIds.push(id);
+          }
+          state.manualAptStartMin = null;
+          render();
+        },
+
+        setManualDate(iso) {
+          state.manualAptDate = iso;
+          state.manualAptStartMin = null;
+          render();
+        },
+
+        toggleManualOverride(checked) {
+          state.manualAptAllowOverride = Boolean(checked);
+          state.manualAptStartMin = null;
+          render();
+        },
+
+        setManualSlot(min) {
+          state.manualAptStartMin = min;
+          render();
+        },
+
+        saveManualApt(e) {
+          e.preventDefault();
+          if (!state.isAdminUnlocked) return;
+          const items = state.manualAptServiceIds.map(id => state.services.find(s => s.id === id)).filter(Boolean);
+          if (items.length === 0) {
+            state.manualAptError = 'Elige al menos un servicio.';
+            return render();
+          }
+          if (state.manualAptStartMin === null) {
+            state.manualAptError = 'Elige la hora de la cita.';
+            return render();
+          }
+          const name = state.manualAptName.trim();
+          if (name.length < 2) {
+            state.manualAptError = 'Ingresa el nombre del cliente.';
+            return render();
+          }
+
+          const totalDuration = items.reduce((a, b) => a + (Number(b.duration) || 30), 0);
+          const totalPrice = items.reduce((a, b) => a + (Number(b.price) || 0), 0);
+          const hasMembership = items.some(i => i.type === 'membership');
+          const cleanPhone = String(state.manualAptPhone || '').replace(/\D/g, '');
+
+          const newApt = {
+            id: `APT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            code: `AC-${Math.floor(1000 + Math.random() * 9000)}`,
+            serviceIds: items.map(i => i.id),
+            serviceName: items.map(i => i.name).join(' + '),
+            bookingType: hasMembership ? 'membership' : 'service',
+            duration: totalDuration,
+            price: totalPrice,
+            regularPrice: null,
+            date: state.manualAptDate,
+            startMinutes: state.manualAptStartMin,
+            clientName: name,
+            clientPhone: cleanPhone,
+            clientNotes: state.manualAptNotes.trim(),
+            status: 'Pendiente',
+            paymentMethod: null,
+            createdAt: Date.now()
+          };
+
+          state.appointments.unshift(newApt);
+          saveStorage(STORAGE_KEYS.appointments, state.appointments);
+          autoSyncExcel(state.appointments, newApt);
+          state.adminDateFilter = newApt.date;
+          state.showManualAptModal = false;
+          notify(`Cita ${newApt.code} agregada`);
+        },
+
         lockAdmin() {
           state.isAdminUnlocked = false;
           state.activeView = 'client';
+          state.showPinModal = false;
           sessionStorage.removeItem(STORAGE_KEYS.session);
           notify('Panel Admin bloqueado');
         },
 
-        openChangePin() {
-          state.changePinError = '';
-          state.showChangePinModal = true;
-          render();
+        revokeThisDevice() {
+          if (!state.isAdminUnlocked) return;
+          state.loadedDeviceToken = '';
+          state.loadedDeviceKeyLabel = '';
+          try { localStorage.removeItem(STORAGE_KEYS.deviceToken); } catch {}
+          ui.lockAdmin();
+          notify('Dispositivo desautorizado y sesión cerrada');
         },
 
-        closeChangePin() {
-          state.showChangePinModal = false;
-          state.changePinError = '';
-          render();
+        toggleStrictKeyMode(checked) {
+          if (!state.isAdminUnlocked) return;
+          try {
+            if (checked) {
+              localStorage.setItem(STORAGE_KEYS.strictKeyMode, '1');
+              localStorage.removeItem(STORAGE_KEYS.deviceToken);
+            } else {
+              localStorage.removeItem(STORAGE_KEYS.strictKeyMode);
+            }
+          } catch {}
+          notify(checked ? 'Modo estricto activado: exigirá archivo .key en cada acceso' : 'Modo dispositivo de confianza activado');
         },
 
-        saveNewPin(e) {
+        downloadDeviceKeyBackup() {
+          if (!state.isAdminUnlocked) return;
+          const token = state.loadedDeviceToken || getSavedDeviceToken();
+          if (!isValidDeviceToken(token)) {
+            notify('No hay llave en memoria; usa tu archivo Llave_Admin_AcicalaTE.key original');
+            return;
+          }
+          const payload = JSON.stringify({
+            app: 'AcicalaTE',
+            studio: 'Club Cosmicos Barber Studio',
+            keyId: 'COSMICOS-OWNER-2026',
+            token,
+            note: 'LLAVE PRIVADA DEL PROPIETARIO - NO SUBIR A VERCEL NI COMPARTIR'
+          }, null, 2);
+          const blob = new Blob([payload], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'Llave_Admin_AcicalaTE.key';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          notify('Respaldo de llave descargado');
+        },
+
+        async saveNewMasterKey(e) {
           e.preventDefault();
-          const currentPin = (document.getElementById('cur-pin-input')?.value || '').trim();
-          const newPin = (document.getElementById('new-pin-input')?.value || '').trim();
-          const confirmPin = (document.getElementById('confirm-pin-input')?.value || '').trim();
-
-          if (hashPin(currentPin) !== getStoredPinHash()) {
-            state.changePinError = 'El PIN actual no coincide.';
-            return render();
-          }
-          if (newPin.length < 4) {
-            state.changePinError = 'El nuevo PIN debe tener al menos 4 caracteres.';
-            return render();
-          }
-          if (/^(\d)\1+$/.test(newPin) || ['1234', '4321', '0000'].includes(newPin)) {
-            state.changePinError = 'Elige un PIN más seguro (evita secuencias simples).';
-            return render();
-          }
-          if (newPin !== confirmPin) {
-            state.changePinError = 'La confirmación del nuevo PIN no coincide.';
-            return render();
-          }
-
-          localStorage.setItem(STORAGE_KEYS.pinHash, hashPin(newPin));
-          localStorage.removeItem('agendate_admin_pin');
-          state.showChangePinModal = false;
+          if (!state.isAdminUnlocked || state.authBusy) return;
           state.changePinError = '';
-          notify('PIN actualizado con seguridad');
+          state.changePinSuccess = '';
+
+          const currentKey = (document.getElementById('cur-pin-input')?.value || '').trim();
+          const newKey = (document.getElementById('new-pin-input')?.value || '').trim();
+          const confirmKey = (document.getElementById('confirm-pin-input')?.value || '').trim();
+
+          if (newKey.length < 8) {
+            state.changePinError = 'La nueva Clave Maestra debe tener al menos 8 caracteres.';
+            return render();
+          }
+          if (/^(\w)\1+$/.test(newKey) || ['12345678', '87654321', 'password', 'admin123'].includes(newKey.toLowerCase())) {
+            state.changePinError = 'Elige una clave más segura (combina letras y números).';
+            return render();
+          }
+          if (newKey !== confirmKey) {
+            state.changePinError = 'La confirmación no coincide.';
+            return render();
+          }
+
+          state.authBusy = true;
+          render();
+          try {
+            const curCfg = getAuthConfig();
+            const curDerived = await pbkdf2Sha256Hex(currentKey, curCfg.salt, curCfg.iterations);
+            if (!safeEqualHex(curDerived, curCfg.hash)) {
+              state.changePinError = 'La clave actual es incorrecta.';
+              return;
+            }
+            const newSalt = generateSaltHex();
+            const newHash = await pbkdf2Sha256Hex(newKey, newSalt, PBKDF2_ITERATIONS);
+            localStorage.setItem(STORAGE_KEYS.authConfig, JSON.stringify({
+              salt: newSalt,
+              hash: newHash,
+              iterations: PBKDF2_ITERATIONS
+            }));
+            state.changePinSuccess = 'Clave Maestra actualizada con cifrado PBKDF2.';
+            notify('Clave Maestra actualizada');
+          } finally {
+            state.authBusy = false;
+            render();
+          }
         },
 
         toggleBlockFullDay(checked) {
@@ -1105,6 +1814,7 @@
 
         addBlock(e) {
           e.preventDefault();
+          if (!state.isAdminUnlocked) return;
           const date = document.getElementById('blk-date').value;
           const fullDay = document.getElementById('blk-fullday').checked;
           const start = Number(document.getElementById('blk-start')?.value || WORK_START_MIN);
@@ -1135,6 +1845,7 @@
         },
 
         deleteBlock(id) {
+          if (!state.isAdminUnlocked) return;
           state.blocks = state.blocks.filter(b => b.id !== id);
           saveStorage(STORAGE_KEYS.blocks, state.blocks);
           notify('Bloqueo eliminado');
@@ -1149,7 +1860,7 @@
           state.editingServiceId = null;
           state.srvFormType = 'service';
           state.srvFormName = '';
-          state.srvFormDuration = 45;
+          state.srvFormDuration = 30;
           state.srvFormRegularPrice = 56000;
           state.srvFormPrice = 28000;
           render();
@@ -1157,9 +1868,10 @@
 
         saveServiceItem(e) {
           e.preventDefault();
+          if (!state.isAdminUnlocked) return;
           const name = document.getElementById('srv-name').value.trim();
           const price = Number(document.getElementById('srv-price').value) || 0;
-          const duration = Number(document.getElementById('srv-duration').value) || 30;
+          const duration = Math.max(15, Number(document.getElementById('srv-duration').value) || 30);
           const regInput = document.getElementById('srv-reg-price');
           const regPrice = regInput ? Number(regInput.value) || price : null;
 
@@ -1187,7 +1899,7 @@
           }
           saveStorage(STORAGE_KEYS.services, state.services);
           state.srvFormName = '';
-          state.srvFormDuration = 45;
+          state.srvFormDuration = 30;
           state.srvFormRegularPrice = 56000;
           state.srvFormPrice = 28000;
           notify('Catálogo actualizado');
@@ -1206,7 +1918,7 @@
         },
 
         deleteServiceItem(id) {
-          if (state.services.length <= 1) return;
+          if (!state.isAdminUnlocked || state.services.length <= 1) return;
           state.services = state.services.filter(s => s.id !== id);
           state.selectedItemIds = state.selectedItemIds.filter(x => x !== id);
           saveStorage(STORAGE_KEYS.services, state.services);
@@ -1218,12 +1930,13 @@
           render();
         },
 
-        // --- EXCEL ---
         downloadExcel() {
+          if (!state.isAdminUnlocked) return;
           downloadExcelWorkbook(state.appointments);
         },
 
         async linkDesktopExcel() {
+          if (!state.isAdminUnlocked) return;
           if (!window.showSaveFilePicker) {
             notify('Tu navegador no permite vincular archivos directos. Usa Chrome o Edge.');
             return;
@@ -1245,6 +1958,7 @@
         },
 
         async unlinkDesktopExcel() {
+          if (!state.isAdminUnlocked) return;
           state.desktopExcelHandle = null;
           await clearDesktopHandle();
           notify('Vínculo de Excel eliminado');
@@ -1252,6 +1966,7 @@
         },
 
         async syncExcelNow() {
+          if (!state.isAdminUnlocked) return;
           const fileOk = await writeToLinkedDesktopExcel(state.appointments, true);
           const bridgeOk = await syncWithLocalBridge(state.appointments);
           if (fileOk || bridgeOk) {
@@ -1264,6 +1979,7 @@
 
         saveWebhookUrl(e) {
           e.preventDefault();
+          if (!state.isAdminUnlocked) return;
           const url = (document.getElementById('excel-webhook-input')?.value || '').trim();
           state.excelWebhookUrl = url;
           localStorage.setItem(STORAGE_KEYS.webhook, url);
@@ -1274,13 +1990,13 @@
 
       window.ui = Object.freeze(ui);
 
-      function renderSlotGrid(slotList) {
+      function renderSlotGrid(slotList, selectedMin, clickHandlerName) {
         return `
           <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
             ${slotList.map(slot => {
-              const isPicked = slot.startMinutes === state.selectedStartMin;
+              const isPicked = slot.startMinutes === selectedMin;
               return `
-                <button type="button" onclick="ui.selectSlot(${slot.startMinutes})" class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all ${
+                <button type="button" onclick="ui.${clickHandlerName}(${slot.startMinutes})" class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all ${
                   isPicked
                     ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090F] shadow-lg shadow-[#D4AF37]/25 scale-[1.02]'
                     : 'bg-[#12121B] border-white/10 text-white hover:border-[#D4AF37]/60 hover:text-[#D4AF37]'
@@ -1301,6 +2017,7 @@
         const summary = getSelectionSummary();
         const slots = getAvailableSlots();
         const days14 = getNext14Days();
+        const quickNext = findFirstAvailableDaySlot(summary.totalDuration);
 
         const morningSlots = slots.filter(s => s.startMinutes < 12 * 60);
         const afternoonSlots = slots.filter(s => s.startMinutes >= 12 * 60 && s.startMinutes < 18 * 60);
@@ -1321,6 +2038,7 @@
         }
 
         const todayStr = getTodayStr();
+        const tomorrowStr = getTomorrowStr();
         const monthPrefix = todayStr.slice(0, 7);
         const todayRev = state.appointments
           .filter(a => a.date === todayStr && a.status === 'Completada')
@@ -1330,6 +2048,9 @@
           .reduce((acc, a) => acc + (Number(a.price) || 0), 0);
         const todayActiveCount = state.appointments.filter(
           a => a.date === todayStr && a.status !== 'Cancelada'
+        ).length;
+        const todayPendingCount = state.appointments.filter(
+          a => a.date === todayStr && a.status === 'Pendiente'
         ).length;
 
         let html = `
@@ -1341,39 +2062,54 @@
             </div>
           ` : ''}
 
-          <!-- HEADER -->
+          <!-- HEADER (ADMIN COMPLETAMENTE OCULTO PARA CLIENTES) -->
           <header class="sticky top-0 z-40 backdrop-blur-xl bg-[#09090F]/95 border-b border-white/10">
             <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5">
+              <button type="button" onclick="ui.handleLogoTap()" class="flex items-center gap-2.5 text-left focus:outline-none">
                 <img src="${BRAND_LOGO_SRC}" alt="AcicalaTÉ"
                   class="w-10 h-10 rounded-xl object-cover border border-[#D4AF37]/50 shadow-md shadow-[#D4AF37]/15 shrink-0" />
-                <span class="font-extrabold tracking-tight text-lg text-white">
-                  Acicala<span class="text-[#D4AF37]">TÉ</span>
-                </span>
-              </div>
+                <div>
+                  <span class="font-extrabold tracking-tight text-lg text-white block leading-tight">
+                    Acicala<span class="text-[#D4AF37]">TÉ</span>
+                  </span>
+                  <span class="text-[10px] text-[#C0C0C8] tracking-wide uppercase block">Club Cósmicos</span>
+                </div>
+              </button>
 
-              <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/10">
-                <button type="button" onclick="ui.setView('client')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
-                  state.activeView === 'client'
-                    ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#09090F] shadow'
-                    : 'text-[#C0C0C8] hover:text-white'
-                }">
-                  Agendar
-                </button>
-                <button type="button" onclick="ui.setView('admin')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
-                  state.activeView === 'admin'
-                    ? 'bg-[#3B82F6] text-white shadow'
-                    : 'text-[#C0C0C8] hover:text-white'
-                }">
-                  Admin
-                </button>
-              </div>
+              ${state.isAdminUnlocked ? `
+                <div class="flex items-center bg-[#12121B] p-1 rounded-xl border border-white/10 gap-1">
+                  <button type="button" onclick="ui.setView('client')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                    state.activeView === 'client'
+                      ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89225] text-[#09090F] shadow'
+                      : 'text-[#C0C0C8] hover:text-white'
+                  }">
+                    Agendar
+                  </button>
+                  <button type="button" onclick="ui.setView('admin')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                    state.activeView === 'admin'
+                      ? 'bg-[#3B82F6] text-white shadow'
+                      : 'text-[#C0C0C8] hover:text-white'
+                  }">
+                    Admin
+                  </button>
+                  <button type="button" onclick="ui.lockAdmin()" title="Bloquear Admin" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-300 hover:bg-red-500/15 transition">
+                    🔒
+                  </button>
+                </div>
+              ` : `
+                <div class="text-right">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-semibold text-emerald-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    Agenda en línea
+                  </span>
+                </div>
+              `}
             </div>
           </header>
         `;
 
         // =====================================================================
-        // VISTA CLIENTE (SIMPLE, SIN DESCRIPCIONES NI EXPLICACIONES)
+        // VISTA CLIENTE
         // =====================================================================
         if (state.activeView === 'client') {
           html += `<main class="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">`;
@@ -1392,6 +2128,7 @@
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
                       ¡Listo, ${escapeHtml(apt.clientName.split(' ')[0])}!
                     </h1>
+                    <p class="text-xs text-[#C0C0C8] mt-1">Tu turno quedó reservado. Envíanos el comprobante por WhatsApp.</p>
                   </div>
 
                   <div class="bg-[#09090F] border border-white/10 rounded-2xl p-5 mb-6 space-y-3">
@@ -1413,7 +2150,11 @@
                     ` : ''}
                     <div class="flex justify-between text-xs sm:text-sm gap-3">
                       <span class="text-[#C0C0C8]">Fecha y Hora:</span>
-                      <span class="font-bold text-[#3B82F6] text-right">${formatDateSpanish(apt.date)} · ${minutesToTime(apt.startMinutes)}</span>
+                      <span class="font-bold text-[#3B82F6] text-right">${formatDateSpanish(apt.date)} · ${formatTimeRange(apt.startMinutes, apt.duration)}</span>
+                    </div>
+                    <div class="flex justify-between text-xs sm:text-sm gap-3">
+                      <span class="text-[#C0C0C8]">Duración estimada:</span>
+                      <span class="font-semibold text-white text-right">${apt.duration} min</span>
                     </div>
                     <div class="flex justify-between items-center pt-3 border-t border-white/10">
                       <span class="text-xs sm:text-sm text-[#C0C0C8]">Total:</span>
@@ -1447,7 +2188,7 @@
             html += `<div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">`;
             html += `<div class="lg:col-span-7 space-y-6">`;
 
-            // 1. SERVICIOS Y MEMBRESÍAS (MULTI-SELECCIÓN SUMATORIA, SIN DESCRIPCIONES)
+            // 1. SERVICIOS Y MEMBRESÍAS
             html += `
               <section>
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
@@ -1507,7 +2248,10 @@
                     <span class="w-5 h-5 rounded-md border flex items-center justify-center text-xs shrink-0 ${
                       isSelected ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090F] font-extrabold' : 'border-white/25 text-transparent'
                     }">✓</span>
-                    <h2 class="font-bold text-white text-sm truncate">${escapeHtml(srv.name)}</h2>
+                    <div class="min-w-0">
+                      <h2 class="font-bold text-white text-sm truncate">${escapeHtml(srv.name)}</h2>
+                      <span class="text-[11px] text-[#C0C0C8]/80 font-medium">⏱ ${srv.duration} min</span>
+                    </div>
                   </div>
 
                   <div class="text-right shrink-0">
@@ -1521,6 +2265,22 @@
             });
             html += `</div></section>`;
 
+            // ACCESO RÁPIDO AL PRÓXIMO TURNO DISPONIBLE
+            if (quickNext && summary.items.length > 0 && !(state.selectedDate === quickNext.date && state.selectedStartMin === quickNext.startMinutes)) {
+              html += `
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-[#12121B] border border-[#D4AF37]/25 rounded-2xl px-4 py-3">
+                  <div class="text-xs text-[#C0C0C8]">
+                    <span class="text-[#D4AF37] font-bold">⚡ Próximo turno libre:</span>
+                    <span class="text-white font-semibold ml-1">${quickNext.dayName} ${quickNext.dayNumber} ${quickNext.monthName} · ${quickNext.label}</span>
+                  </div>
+                  <button type="button" onclick="ui.pickQuickSlot('${quickNext.date}', ${quickNext.startMinutes})"
+                    class="px-3 py-1.5 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37] transition">
+                    Elegir este turno →
+                  </button>
+                </div>
+              `;
+            }
+
             // 2. DÍA
             html += `
               <section>
@@ -1528,19 +2288,28 @@
                   <h2 class="text-base sm:text-lg font-extrabold text-white">Día</h2>
                   <span class="text-xs font-semibold text-[#3B82F6]">${formatDateSpanish(state.selectedDate)}</span>
                 </div>
+                ${state.autoAdvancedNote ? `
+                  <p class="text-[11px] text-amber-300/90 mb-2.5">${escapeHtml(state.autoAdvancedNote)}</p>
+                ` : ''}
 
                 <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
                   ${days14.map(day => {
                     const active = day.iso === state.selectedDate;
+                    const daySlotCount = getAvailableSlots(day.iso, summary.totalDuration).length;
+                    const isClosedOrFull = daySlotCount === 0;
                     return `
                       <button type="button" onclick="ui.selectDate('${day.iso}')" class="py-2.5 px-1 rounded-xl border text-center transition-all ${
                         active
                           ? 'bg-[#3B82F6] border-[#3B82F6] text-white shadow-lg shadow-[#3B82F6]/25'
-                          : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
+                          : isClosedOrFull
+                            ? 'bg-[#12121B]/50 border-white/5 text-[#C0C0C8]/50 hover:border-white/15'
+                            : 'bg-[#12121B] border-white/10 text-[#C0C0C8] hover:border-white/25 hover:text-white'
                       }">
                         <div class="text-[10px] uppercase font-bold">${day.dayName}</div>
-                        <div class="text-base sm:text-lg font-extrabold leading-tight my-0.5 text-white">${day.dayNumber}</div>
-                        <div class="text-[10px] opacity-80">${day.monthName}</div>
+                        <div class="text-base sm:text-lg font-extrabold leading-tight my-0.5 ${isClosedOrFull && !active ? 'text-white/40' : 'text-white'}">${day.dayNumber}</div>
+                        <div class="text-[10px] ${active ? 'text-white/90' : isClosedOrFull ? 'text-red-400/70 font-semibold' : 'text-emerald-400/80'}">
+                          ${isClosedOrFull ? 'Lleno' : `${daySlotCount} disp.`}
+                        </div>
                       </button>
                     `;
                   }).join('')}
@@ -1553,31 +2322,37 @@
               <section>
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-base sm:text-lg font-extrabold text-white">Hora</h2>
-                  <span class="text-xs font-semibold text-emerald-400">${slots.length} disponibles</span>
+                  <span class="text-xs font-semibold ${slots.length ? 'text-emerald-400' : 'text-amber-400'}">${slots.length} disponibles (${summary.totalDuration} min)</span>
                 </div>
 
                 ${slots.length === 0 ? `
-                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-6 text-center">
-                    <p class="font-semibold text-white text-sm">Sin horarios este día</p>
+                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-6 text-center space-y-2">
+                    <p class="font-semibold text-white text-sm">Sin horarios disponibles este día</p>
+                    ${quickNext ? `
+                      <button type="button" onclick="ui.pickQuickSlot('${quickNext.date}', ${quickNext.startMinutes})"
+                        class="inline-flex items-center px-3.5 py-2 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs">
+                        Ir al próximo libre (${quickNext.dayName} ${quickNext.dayNumber} · ${quickNext.label})
+                      </button>
+                    ` : ''}
                   </div>
                 ` : `
                   <div class="space-y-4">
                     ${morningSlots.length > 0 ? `
                       <div>
                         <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Mañana</div>
-                        ${renderSlotGrid(morningSlots)}
+                        ${renderSlotGrid(morningSlots, state.selectedStartMin, 'selectSlot')}
                       </div>
                     ` : ''}
                     ${afternoonSlots.length > 0 ? `
                       <div>
                         <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Tarde</div>
-                        ${renderSlotGrid(afternoonSlots)}
+                        ${renderSlotGrid(afternoonSlots, state.selectedStartMin, 'selectSlot')}
                       </div>
                     ` : ''}
                     ${eveningSlots.length > 0 ? `
                       <div>
                         <div class="text-[11px] font-bold uppercase tracking-wider text-[#C0C0C8] mb-2">Noche</div>
-                        ${renderSlotGrid(eveningSlots)}
+                        ${renderSlotGrid(eveningSlots, state.selectedStartMin, 'selectSlot')}
                       </div>
                     ` : ''}
                   </div>
@@ -1587,8 +2362,8 @@
 
             html += `</div>`; // Fin columna izquierda
 
-            // COLUMNA DERECHA: ÁREA DE RESERVA CON SUMATORIA Y "DETALLANOS LO QUE QUIERES"
-            const canSubmit = summary.items.length > 0 && state.selectedStartMin !== null;
+            // COLUMNA DERECHA: TU RESERVA
+            const canSubmit = summary.items.length > 0 && state.selectedStartMin !== null && !state.isSubmitting;
             html += `
               <div class="lg:col-span-5 lg:sticky lg:top-20">
                 <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
@@ -1596,7 +2371,7 @@
 
                   <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-white/10">
                     <h2 class="text-lg font-extrabold text-white">Tu Reserva</h2>
-                    <span class="text-xs font-bold text-[#D4AF37]">${summary.items.length} seleccionado(s)</span>
+                    <span class="text-xs font-bold text-[#D4AF37]">${summary.items.length} sel. · ${summary.totalDuration} min</span>
                   </div>
 
                   <div class="space-y-2.5 bg-[#09090F] border border-white/10 rounded-2xl p-4 mb-5">
@@ -1606,7 +2381,7 @@
                       <div class="space-y-2">
                         ${summary.items.map(item => `
                           <div class="flex items-center justify-between gap-2 text-xs sm:text-sm">
-                            <span class="font-semibold text-white truncate">${escapeHtml(item.name)}</span>
+                            <span class="font-semibold text-white truncate">${escapeHtml(item.name)} <span class="text-[11px] text-[#C0C0C8]">(${item.duration}m)</span></span>
                             <div class="flex items-center gap-2 shrink-0">
                               <span class="font-bold text-[#D4AF37]">${formatCOP(item.price)}</span>
                               <button type="button" onclick="ui.removeSelectedItem('${item.id}')" title="Quitar"
@@ -1631,9 +2406,9 @@
                         <span class="font-bold text-white mt-0.5 block">${formatDateSpanish(state.selectedDate)}</span>
                       </div>
                       <div>
-                        <span class="text-[#C0C0C8] block">Hora</span>
+                        <span class="text-[#C0C0C8] block">Horario</span>
                         <span class="font-bold mt-0.5 block ${state.selectedStartMin !== null ? 'text-[#3B82F6]' : 'text-amber-400'}">
-                          ${state.selectedStartMin !== null ? minutesToTime(state.selectedStartMin) : 'Elige una hora'}
+                          ${state.selectedStartMin !== null ? formatTimeRange(state.selectedStartMin, summary.totalDuration) : 'Elige una hora'}
                         </span>
                       </div>
                     </div>
@@ -1689,11 +2464,22 @@
         }
 
         // =====================================================================
-        // VISTA PANEL ADMIN (SEGURIDAD REFORZADA + EXCEL AUTOMÁTICO)
+        // VISTA PANEL ADMIN
         // =====================================================================
         if (state.activeView === 'admin' && state.isAdminUnlocked) {
+          const searchQ = state.adminAgendaSearch.trim().toLowerCase();
           const filteredApts = state.appointments
             .filter(a => (state.adminDateFilter ? a.date === state.adminDateFilter : true))
+            .filter(a => (state.adminStatusFilter === 'all' ? true : a.status === state.adminStatusFilter))
+            .filter(a => {
+              if (!searchQ) return true;
+              return (
+                (a.clientName || '').toLowerCase().includes(searchQ) ||
+                (a.clientPhone || '').includes(searchQ) ||
+                (a.code || '').toLowerCase().includes(searchQ) ||
+                (a.serviceName || '').toLowerCase().includes(searchQ)
+              );
+            })
             .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.startMinutes - b.startMinutes));
 
           html += `
@@ -1703,17 +2489,17 @@
                   <h1 class="text-2xl sm:text-3xl font-extrabold text-white">
                     Panel de Control <span class="text-[#D4AF37]">AcicalaTÉ</span>
                   </h1>
-                  <p class="text-xs text-[#C0C0C8] mt-0.5">Sesión protegida · Bloqueo automático por inactividad (15 min)</p>
+                  <p class="text-xs text-[#C0C0C8] mt-0.5">Acceso exclusivo · Cifrado PBKDF2 + Llave física · Auto-bloqueo 10 min</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="ui.openManualAptModal()" class="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:brightness-110 text-xs font-extrabold text-[#09090F]">
+                    + Nueva Cita
+                  </button>
                   <button type="button" onclick="ui.downloadExcel()" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300">
                     📊 Exportar Excel
                   </button>
                   <button type="button" onclick="ui.copyClientLink()" class="px-3 py-2 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37]">
                     Copiar Link Clientes
-                  </button>
-                  <button type="button" onclick="ui.openChangePin()" class="px-3 py-2 rounded-xl bg-[#12121B] hover:bg-white/10 border border-white/15 text-xs font-semibold text-[#C0C0C8]">
-                    Cambiar PIN
                   </button>
                   <button type="button" onclick="ui.lockAdmin()" class="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs font-bold text-red-300">
                     Bloquear
@@ -1722,7 +2508,7 @@
               </div>
 
               <!-- KPIs -->
-              <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5 mb-8">
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-8">
                 <div class="bg-[#12121B] border border-[#D4AF37]/30 rounded-2xl p-4">
                   <span class="text-xs text-[#C0C0C8]">Caja Hoy</span>
                   <div class="text-xl sm:text-2xl font-extrabold text-[#D4AF37] mt-1">${formatCOP(todayRev)}</div>
@@ -1731,9 +2517,13 @@
                   <span class="text-xs text-[#C0C0C8]">Ingresos del Mes</span>
                   <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${formatCOP(monthRev)}</div>
                 </div>
-                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 col-span-2 lg:col-span-1">
+                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
                   <span class="text-xs text-[#C0C0C8]">Citas Activas Hoy</span>
                   <div class="text-xl sm:text-2xl font-extrabold text-white mt-1">${todayActiveCount}</div>
+                </div>
+                <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4">
+                  <span class="text-xs text-[#C0C0C8]">Pendientes Hoy</span>
+                  <div class="text-xl sm:text-2xl font-extrabold text-[#3B82F6] mt-1">${todayPendingCount}</div>
                 </div>
               </div>
 
@@ -1744,7 +2534,8 @@
                   { id: 'blocks', label: 'Bloqueos Horario' },
                   { id: 'services', label: 'Servicios & Precios' },
                   { id: 'crm', label: 'Clientes (CRM)' },
-                  { id: 'excel', label: 'Excel Automático' }
+                  { id: 'excel', label: 'Excel Automático' },
+                  { id: 'security', label: 'Seguridad' }
                 ].map(t => `
                   <button type="button" onclick="ui.setAdminTab('${t.id}')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
                     state.adminTab === t.id ? 'bg-[#D4AF37] text-[#09090F]' : 'bg-[#12121B] text-[#C0C0C8] border border-white/10'
@@ -1758,59 +2549,116 @@
           if (state.adminTab === 'agenda') {
             html += `
               <div class="space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3 bg-[#12121B] p-4 rounded-2xl border border-white/10">
-                  <div class="flex items-center gap-3">
-                    <label class="text-xs font-semibold text-[#C0C0C8]">Día:</label>
-                    <input type="date" value="${state.adminDateFilter}" onchange="ui.setAdminDateFilter(this.value)"
-                      class="px-3 py-1.5 rounded-lg bg-[#09090F] border border-white/15 text-xs text-white" />
-                    ${state.adminDateFilter ? `<button type="button" onclick="ui.setAdminDateFilter('')" class="text-xs text-[#3B82F6] hover:underline">Ver todas</button>` : ''}
+                <div class="bg-[#12121B] p-4 rounded-2xl border border-white/10 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button type="button" onclick="ui.setAdminDateFilter('${todayStr}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.adminDateFilter === todayStr ? 'bg-[#3B82F6] text-white' : 'bg-[#09090F] text-[#C0C0C8] border border-white/10'}">Hoy</button>
+                      <button type="button" onclick="ui.setAdminDateFilter('${tomorrowStr}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.adminDateFilter === tomorrowStr ? 'bg-[#3B82F6] text-white' : 'bg-[#09090F] text-[#C0C0C8] border border-white/10'}">Mañana</button>
+                      <button type="button" onclick="ui.setAdminDateFilter('')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${state.adminDateFilter === '' ? 'bg-[#3B82F6] text-white' : 'bg-[#09090F] text-[#C0C0C8] border border-white/10'}">Todas</button>
+                      <input type="date" value="${state.adminDateFilter}" onchange="ui.setAdminDateFilter(this.value)"
+                        class="px-3 py-1.5 rounded-lg bg-[#09090F] border border-white/15 text-xs text-white" />
+                    </div>
+                    <span class="text-xs text-[#C0C0C8] font-semibold">${filteredApts.length} reservas</span>
                   </div>
-                  <span class="text-xs text-[#C0C0C8]">${filteredApts.length} reservas</span>
+
+                  <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      ${[
+                        { id: 'all', label: 'Todos los estados' },
+                        { id: 'Pendiente', label: 'Pendientes' },
+                        { id: 'Completada', label: 'Completadas' },
+                        { id: 'Cancelada', label: 'Canceladas' }
+                      ].map(st => `
+                        <button type="button" onclick="ui.setAdminStatusFilter('${st.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                          state.adminStatusFilter === st.id ? 'bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37]' : 'bg-[#09090F] text-[#C0C0C8] border border-white/10'
+                        }">
+                          ${st.label}
+                        </button>
+                      `).join('')}
+                    </div>
+
+                    <input id="agenda-search-input" type="text" placeholder="Buscar nombre, código o WhatsApp..."
+                      value="${escapeHtml(state.adminAgendaSearch)}"
+                      oninput="ui.setAdminAgendaSearch(this.value)"
+                      class="w-full sm:w-64 px-3 py-1.5 rounded-lg bg-[#09090F] border border-white/15 text-xs text-white" />
+                  </div>
                 </div>
 
                 ${filteredApts.length === 0 ? `
                   <div class="bg-[#12121B] border border-white/10 rounded-2xl p-10 text-center text-sm text-[#C0C0C8]">
-                    No hay citas registradas para esta fecha.
+                    No hay citas que coincidan con los filtros actuales.
                   </div>
-                ` : filteredApts.map(apt => `
-                  <div class="bg-[#12121B] border border-white/10 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                ` : filteredApts.map(apt => {
+                  const hasConflict = hasAppointmentConflict(apt);
+                  const statusBadgeClass = apt.status === 'Completada'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : apt.status === 'Cancelada'
+                      ? 'bg-red-500/20 text-red-300'
+                      : 'bg-amber-500/20 text-amber-300';
+                  return `
+                  <div class="bg-[#12121B] border ${hasConflict ? 'border-amber-500/60' : 'border-white/10'} rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="font-mono text-xs text-[#D4AF37] font-bold">${escapeHtml(apt.code)}</span>
                         <h3 class="font-bold text-white text-base">${escapeHtml(apt.clientName)}</h3>
-                        <span class="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white">${escapeHtml(apt.status)}</span>
+                        <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${statusBadgeClass}">${escapeHtml(apt.status)}</span>
                         ${apt.paymentMethod ? `<span class="text-xs px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37]">${escapeHtml(apt.paymentMethod)}</span>` : ''}
+                        ${hasConflict ? `<span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold">⚠️ Cruce de horario</span>` : ''}
                       </div>
                       <p class="text-xs text-[#C0C0C8] mt-1">
-                        ${apt.date} · ${minutesToTime(apt.startMinutes)} · <strong class="text-white">${escapeHtml(apt.serviceName)}</strong> · <span class="text-[#D4AF37] font-bold">${formatCOP(apt.price)}</span>
+                        ${apt.date} · ${formatTimeRange(apt.startMinutes, apt.duration)} (${apt.duration}m) · <strong class="text-white">${escapeHtml(apt.serviceName)}</strong> · <span class="text-[#D4AF37] font-bold">${formatCOP(apt.price)}</span>
                       </p>
                       ${apt.clientNotes ? `
                         <p class="text-xs text-amber-200/90 mt-1 bg-[#09090F] border border-white/10 rounded-lg px-2.5 py-1.5 inline-block">
                           📝 ${escapeHtml(apt.clientNotes)}
                         </p>
                       ` : ''}
-                      <div>
-                        <a href="https://api.whatsapp.com/send?phone=${formatPhoneForWa(apt.clientPhone)}&text=${encodeURIComponent(`Hola ${apt.clientName}, te recordamos tu cita en AcicalaTÉ (${apt.date} a las ${minutesToTime(apt.startMinutes)}).`)}"
-                          target="_blank" rel="noopener noreferrer" class="inline-block mt-1.5 text-xs text-[#25D366] font-semibold hover:underline">
-                          Recordar por WhatsApp (${escapeHtml(apt.clientPhone)})
-                        </a>
-                      </div>
+                      ${apt.clientPhone ? `
+                        <div>
+                          <a href="https://api.whatsapp.com/send?phone=${formatPhoneForWa(apt.clientPhone)}&text=${encodeURIComponent(`Hola ${apt.clientName}, te recordamos tu cita en AcicalaTÉ (${apt.date} a las ${minutesToTime(apt.startMinutes)}).`)}"
+                            target="_blank" rel="noopener noreferrer" class="inline-block mt-1.5 text-xs text-[#25D366] font-semibold hover:underline">
+                            Recordar por WhatsApp (${escapeHtml(apt.clientPhone)})
+                          </a>
+                        </div>
+                      ` : ''}
                     </div>
 
-                    <div class="flex flex-wrap gap-2">
-                      ${apt.status !== 'Completada' ? `
+                    <div class="flex flex-wrap items-center gap-2">
+                      ${apt.status === 'Pendiente' ? `
                         <button type="button" onclick="ui.openPaymentModal('${apt.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-[#09090F] font-extrabold text-xs">
                           Completar y Cobrar
                         </button>
-                      ` : ''}
-                      ${apt.status === 'Pendiente' ? `
+                        <button type="button" onclick="ui.openRescheduleModal('${apt.id}')" class="px-3 py-2 rounded-xl bg-[#3B82F6]/20 border border-[#3B82F6]/40 text-[#3B82F6] text-xs font-bold">
+                          Reprogramar
+                        </button>
                         <button type="button" onclick="ui.changeAptStatus('${apt.id}', 'Cancelada')" class="px-3 py-2 rounded-xl bg-red-500/15 text-red-300 text-xs font-semibold">
                           Cancelar
                         </button>
                       ` : ''}
+                      ${apt.status === 'Cancelada' ? `
+                        <button type="button" onclick="ui.changeAptStatus('${apt.id}', 'Pendiente')" class="px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-semibold">
+                          Restaurar
+                        </button>
+                        <button type="button" onclick="ui.openRescheduleModal('${apt.id}')" class="px-3 py-2 rounded-xl bg-[#3B82F6]/20 text-[#3B82F6] text-xs font-bold">
+                          Reprogramar
+                        </button>
+                      ` : ''}
+                      ${state.confirmDeleteAptId === apt.id ? `
+                        <button type="button" onclick="ui.deleteApt('${apt.id}')" class="px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-extrabold">
+                          ¿Confirmar borrar?
+                        </button>
+                        <button type="button" onclick="ui.cancelDeleteApt()" class="px-2.5 py-2 rounded-xl border border-white/15 text-xs text-[#C0C0C8]">
+                          No
+                        </button>
+                      ` : `
+                        <button type="button" onclick="ui.askDeleteApt('${apt.id}')" title="Eliminar registro" class="px-2.5 py-2 rounded-xl border border-white/10 hover:border-red-500/40 text-[#C0C0C8] hover:text-red-300 text-xs">
+                          🗑
+                        </button>
+                      `}
                     </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             `;
           }
@@ -1875,7 +2723,7 @@
                   ${state.srvFormType === 'membership' ? `<input id="srv-reg-price" type="number" placeholder="Precio normal sin DTO" value="${state.srvFormRegularPrice}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />` : ''}
                   <div class="grid grid-cols-2 gap-2">
                     <input id="srv-price" type="number" required placeholder="Precio COP" value="${state.srvFormPrice}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
-                    <input id="srv-duration" type="number" required placeholder="Minutos" value="${state.srvFormDuration}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                    <input id="srv-duration" type="number" required min="15" step="15" placeholder="Minutos" value="${state.srvFormDuration}" class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
                   </div>
                   <button type="submit" class="w-full py-3 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-sm">Guardar en Catálogo</button>
                   ${state.editingServiceId ? `<button type="button" onclick="ui.cancelEditService()" class="w-full py-2.5 rounded-xl border border-white/15 text-xs text-[#C0C0C8]">Cancelar edición</button>` : ''}
@@ -1905,13 +2753,14 @@
             const map = new Map();
             state.appointments.forEach(a => {
               const key = a.clientPhone || a.clientName.toLowerCase();
-              if (!map.has(key)) map.set(key, { name: a.clientName, phone: a.clientPhone, totalSpent: 0, visits: 0 });
+              if (!map.has(key)) map.set(key, { name: a.clientName, phone: a.clientPhone, totalSpent: 0, visits: 0, lastDate: a.date });
               const item = map.get(key);
               item.visits += 1;
+              if (a.date > item.lastDate) item.lastDate = a.date;
               if (a.status === 'Completada') item.totalSpent += Number(a.price) || 0;
             });
             const clients = Array.from(map.values()).filter(c =>
-              !state.crmSearch || c.name.toLowerCase().includes(state.crmSearch.toLowerCase()) || c.phone.includes(state.crmSearch)
+              !state.crmSearch || c.name.toLowerCase().includes(state.crmSearch.toLowerCase()) || (c.phone || '').includes(state.crmSearch)
             );
 
             html += `
@@ -1922,7 +2771,8 @@
                   ${clients.length === 0 ? `<p class="text-xs text-[#C0C0C8]">Aún no hay clientes registrados.</p>` : clients.map(c => `
                     <div class="bg-[#09090F] p-4 rounded-2xl border border-white/10">
                       <div class="font-bold text-white">${escapeHtml(c.name)}</div>
-                      <div class="text-xs text-[#C0C0C8] mt-1">${escapeHtml(c.phone)} · ${c.visits} citas</div>
+                      <div class="text-xs text-[#C0C0C8] mt-1">${escapeHtml(c.phone || 'Sin WhatsApp')} · ${c.visits} citas</div>
+                      <div class="text-[11px] text-[#C0C0C8]/70 mt-0.5">Última: ${c.lastDate}</div>
                       <div class="text-xs text-[#D4AF37] font-bold mt-2">${formatCOP(c.totalSpent)}</div>
                     </div>
                   `).join('')}
@@ -1993,6 +2843,71 @@
             `;
           }
 
+          if (state.adminTab === 'security') {
+            const trusted = Boolean(getSavedDeviceToken());
+            const strict = isStrictKeyMode();
+            html += `
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-4">
+                  <h2 class="text-lg font-bold text-white">Seguridad del Propietario</h2>
+                  <div class="bg-[#09090F] border border-white/10 rounded-2xl p-4 space-y-2.5 text-xs">
+                    <div class="flex justify-between">
+                      <span class="text-[#C0C0C8]">Panel público:</span>
+                      <span class="text-emerald-400 font-bold">● Oculto (solo atajo secreto)</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-[#C0C0C8]">Cifrado de Clave:</span>
+                      <span class="text-white font-bold">PBKDF2-SHA256 (100.000 iter.)</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-[#C0C0C8]">Este dispositivo:</span>
+                      <span class="font-bold ${trusted ? 'text-emerald-400' : 'text-amber-400'}">
+                        ${trusted ? '● Autorizado' : '○ Acceso temporal'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <label class="flex items-start gap-2.5 text-xs text-white bg-[#09090F] border border-white/10 rounded-2xl p-4 cursor-pointer">
+                    <input type="checkbox" ${strict ? 'checked' : ''} onchange="ui.toggleStrictKeyMode(this.checked)" class="mt-0.5" />
+                    <span>
+                      <strong class="block">Modo ultra-estricto (.key en cada ingreso)</strong>
+                      <span class="text-[#C0C0C8]">Si lo activas, exigirá seleccionar tu archivo <code>Llave_Admin_AcicalaTE.key</code> cada vez que entres, incluso en tu propio navegador.</span>
+                    </span>
+                  </label>
+
+                  <div class="flex flex-wrap gap-2.5">
+                    <button type="button" onclick="ui.downloadDeviceKeyBackup()" class="px-4 py-2.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs">
+                      Descargar respaldo (.key)
+                    </button>
+                    <button type="button" onclick="ui.revokeThisDevice()" class="px-4 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 font-bold text-xs">
+                      Desautorizar este navegador
+                    </button>
+                  </div>
+
+                  <p class="text-[11px] text-[#C0C0C8]/80">
+                    Atajos secretos para abrir Admin: <strong>5 toques en el logo</strong> o <strong>Ctrl + Shift + A</strong>. Nunca compartas ni subas tu archivo <code>Llave_Admin_AcicalaTE.key</code> a Vercel.
+                  </p>
+                </div>
+
+                <form onsubmit="ui.saveNewMasterKey(event)" class="bg-[#12121B] border border-white/10 rounded-3xl p-6 space-y-3.5">
+                  <h2 class="text-lg font-bold text-white">Cambiar Clave Maestra</h2>
+                  <p class="text-xs text-[#C0C0C8]">Mínimo 8 caracteres. Se guarda cifrada en este navegador.</p>
+                  <input id="cur-pin-input" type="password" required placeholder="Clave Maestra actual"
+                    class="w-full py-2.5 px-3.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  <input id="new-pin-input" type="password" required minlength="8" placeholder="Nueva Clave Maestra (mín. 8 caracteres)"
+                    class="w-full py-2.5 px-3.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  <input id="confirm-pin-input" type="password" required minlength="8" placeholder="Confirmar nueva Clave Maestra"
+                    class="w-full py-2.5 px-3.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  ${state.changePinError ? `<p class="text-xs text-red-400 font-semibold">${escapeHtml(state.changePinError)}</p>` : ''}
+                  ${state.changePinSuccess ? `<p class="text-xs text-emerald-400 font-semibold">${escapeHtml(state.changePinSuccess)}</p>` : ''}
+                  <button type="submit" ${state.authBusy ? 'disabled' : ''} class="w-full py-3 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-sm disabled:opacity-50">
+                    ${state.authBusy ? 'Cifrando...' : 'Actualizar Clave Maestra'}
+                  </button>
+                </form>
+              </div>
+            `;
+          }
+
           html += `</main>`;
         }
 
@@ -2024,25 +2939,111 @@
           }
         }
 
-        // MODAL PIN ADMIN (SIN MOSTRAR CLAVE POR DEFECTO, CON BLOQUEO POR INTENTOS)
-        if (state.showPinModal) {
-          const lock = getLockState();
-          const remainingLockSec = lock.lockUntil > Date.now() ? Math.ceil((lock.lockUntil - Date.now()) / 1000) : 0;
+        // MODAL REPROGRAMAR CITA
+        if (state.rescheduleAptId) {
+          const apt = state.appointments.find(a => a.id === state.rescheduleAptId);
+          if (apt) {
+            const availSlots = getAvailableSlots(state.rescheduleDate, apt.duration, apt.id);
+            html += `
+              <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+                <div class="bg-[#12121B] border border-[#3B82F6]/40 rounded-3xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
+                  <h3 class="text-xl font-extrabold text-white">Reprogramar Cita</h3>
+                  <p class="text-xs text-[#C0C0C8] mt-1">${escapeHtml(apt.clientName)} · ${escapeHtml(apt.serviceName)} (${apt.duration} min)</p>
+                  <form onsubmit="ui.saveReschedule(event)" class="mt-4 space-y-4">
+                    <div>
+                      <label class="block text-xs text-[#C0C0C8] mb-1">Nueva Fecha</label>
+                      <input type="date" value="${state.rescheduleDate}" min="${getTodayStr()}" onchange="ui.setRescheduleDate(this.value)"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-[#C0C0C8] mb-2">Horarios disponibles (${availSlots.length})</label>
+                      ${availSlots.length === 0
+                        ? `<p class="text-xs text-amber-400">No hay turnos libres ese día para ${apt.duration} min.</p>`
+                        : renderSlotGrid(availSlots, state.rescheduleStartMin, 'setRescheduleSlot')
+                      }
+                    </div>
+                    <div class="flex gap-3 pt-2">
+                      <button type="button" onclick="ui.closeRescheduleModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
+                      <button type="submit" ${state.rescheduleStartMin === null ? 'disabled' : ''} class="flex-1 py-2.5 rounded-xl bg-[#3B82F6] text-white font-extrabold text-xs disabled:opacity-40">Guardar Nuevo Horario</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            `;
+          }
+        }
+
+        // MODAL NUEVA CITA MANUAL EN ADMIN
+        if (state.showManualAptModal) {
+          const mItems = state.manualAptServiceIds.map(id => state.services.find(s => s.id === id)).filter(Boolean);
+          const mDur = Math.max(15, mItems.reduce((a, b) => a + (Number(b.duration) || 30), 0) || 30);
+          const mPrice = mItems.reduce((a, b) => a + (Number(b.price) || 0), 0);
+          let mSlots = [];
+          if (state.manualAptAllowOverride) {
+            const endLimit = getWorkEndMin(state.manualAptDate);
+            for (let s = WORK_START_MIN; s + mDur <= endLimit; s += SLOT_STEP_MIN) {
+              mSlots.push({ startMinutes: s, label: minutesToTime(s) });
+            }
+          } else {
+            mSlots = getAvailableSlots(state.manualAptDate, mDur);
+          }
+
           html += `
             <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6">
-                <h3 class="text-lg font-extrabold text-white text-center">Acceso Admin</h3>
-                <p class="text-xs text-[#C0C0C8] text-center mt-1">Ingresa tu clave de administrador</p>
-                <form onsubmit="ui.submitPin(event)" class="mt-4 space-y-4">
-                  <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••" ${remainingLockSec > 0 ? 'disabled' : ''}
-                    class="w-full py-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-xl tracking-[0.4em] font-extrabold text-white" />
-                  ${remainingLockSec > 0
-                    ? `<p class="text-xs text-red-400 text-center font-semibold">Bloqueado por seguridad. Intenta en ${remainingLockSec}s.</p>`
-                    : (state.pinError ? `<p class="text-xs text-red-400 text-center">${escapeHtml(state.pinError)}</p>` : '')
-                  }
-                  <div class="flex gap-2">
-                    <button type="button" onclick="ui.closePinModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
-                    <button type="submit" ${remainingLockSec > 0 ? 'disabled' : ''} class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs disabled:opacity-40">Entrar</button>
+              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-xl w-full p-6 max-h-[90vh] overflow-y-auto">
+                <h3 class="text-xl font-extrabold text-white">Nueva Cita Manual</h3>
+                <form onsubmit="ui.saveManualApt(event)" class="mt-4 space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="text" required placeholder="Nombre del cliente *" value="${escapeHtml(state.manualAptName)}"
+                      oninput="ui.updateManualField('manualAptName', this.value)"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                    <input type="tel" placeholder="WhatsApp (opcional)" value="${escapeHtml(state.manualAptPhone)}"
+                      oninput="ui.updateManualField('manualAptPhone', this.value)"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                  </div>
+
+                  <div>
+                    <label class="block text-xs text-[#C0C0C8] mb-2">Servicios (${mDur} min · ${formatCOP(mPrice)})</label>
+                    <div class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+                      ${state.services.map(s => {
+                        const picked = state.manualAptServiceIds.includes(s.id);
+                        return `
+                          <button type="button" onclick="ui.toggleManualService('${s.id}')" class="p-2.5 rounded-xl border text-left text-xs ${
+                            picked ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-white font-bold' : 'border-white/10 bg-[#09090F] text-[#C0C0C8]'
+                          }">
+                            ${escapeHtml(s.name)} (${s.duration}m)
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <input type="date" value="${state.manualAptDate}" onchange="ui.setManualDate(this.value)"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+                    <label class="flex items-center gap-2 text-xs text-[#C0C0C8] cursor-pointer">
+                      <input type="checkbox" ${state.manualAptAllowOverride ? 'checked' : ''} onchange="ui.toggleManualOverride(this.checked)" />
+                      Permitir horario ocupado / pasado
+                    </label>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs text-[#C0C0C8] mb-2">Hora (${mSlots.length})</label>
+                    ${mSlots.length === 0
+                      ? `<p class="text-xs text-amber-400">Sin turnos libres (activa la casilla si deseas forzar horario).</p>`
+                      : renderSlotGrid(mSlots, state.manualAptStartMin, 'setManualSlot')
+                    }
+                  </div>
+
+                  <input type="text" placeholder="Notas (opcional)..." value="${escapeHtml(state.manualAptNotes)}"
+                    oninput="ui.updateManualField('manualAptNotes', this.value)"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#09090F] border border-white/15 text-sm text-white" />
+
+                  ${state.manualAptError ? `<p class="text-xs text-red-400 font-semibold">${escapeHtml(state.manualAptError)}</p>` : ''}
+
+                  <div class="flex gap-3 pt-1">
+                    <button type="button" onclick="ui.closeManualAptModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs">Guardar Cita</button>
                   </div>
                 </form>
               </div>
@@ -2050,23 +3051,66 @@
           `;
         }
 
-        // MODAL CAMBIAR PIN (EXIGE PIN ACTUAL + CONFIRMACIÓN)
-        if (state.showChangePinModal) {
+        // MODAL ACCESO ADMIN (SECRETO: LLAVE DE DISPOSITIVO + CLAVE MAESTRA PBKDF2)
+        if (state.showPinModal) {
+          const lock = getLockState();
+          const remainingLockSec = lock.lockUntil > Date.now() ? Math.ceil((lock.lockUntil - Date.now()) / 1000) : 0;
+          const trustedBypass = hasTrustedDeviceBypass();
+          const keyReady = isValidDeviceToken(state.loadedDeviceToken) || trustedBypass;
+
           html += `
-            <div class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6">
-                <h3 class="text-lg font-extrabold text-white text-center">Cambiar PIN Admin</h3>
-                <form onsubmit="ui.saveNewPin(event)" class="mt-4 space-y-3">
-                  <input id="cur-pin-input" type="password" inputmode="numeric" required placeholder="PIN actual"
-                    class="w-full py-2.5 px-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-sm font-bold text-white" />
-                  <input id="new-pin-input" type="password" inputmode="numeric" required minlength="4" placeholder="Nuevo PIN (mín. 4 dígitos)"
-                    class="w-full py-2.5 px-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-sm font-bold text-white" />
-                  <input id="confirm-pin-input" type="password" inputmode="numeric" required minlength="4" placeholder="Confirmar nuevo PIN"
-                    class="w-full py-2.5 px-3 rounded-xl bg-[#09090F] border border-white/15 text-center text-sm font-bold text-white" />
-                  ${state.changePinError ? `<p class="text-xs text-red-400 text-center">${escapeHtml(state.changePinError)}</p>` : ''}
-                  <div class="flex gap-2 pt-1">
-                    <button type="button" onclick="ui.closeChangePin()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
-                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs">Guardar PIN</button>
+            <div class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="bg-[#12121B] border border-[#D4AF37]/40 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+                <div class="text-center mb-4">
+                  <div class="w-11 h-11 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center mx-auto mb-2.5 text-xl">🔐</div>
+                  <h3 class="text-lg font-extrabold text-white">Acceso Exclusivo Admin</h3>
+                  <p class="text-xs text-[#C0C0C8] mt-1">Solo propietario verificado</p>
+                </div>
+
+                <form onsubmit="ui.submitPin(event)" class="space-y-4">
+                  ${trustedBypass ? `
+                    <div class="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2.5 text-xs">
+                      <span class="text-emerald-300 font-semibold">● Dispositivo autorizado</span>
+                      <button type="button" onclick="ui.resetSelectedDeviceKey()" class="text-[11px] text-[#C0C0C8] hover:text-white underline">Cambiar</button>
+                    </div>
+                  ` : `
+                    <div class="bg-[#09090F] border ${keyReady ? 'border-emerald-500/40' : 'border-white/15'} rounded-xl p-3 space-y-2">
+                      <label class="block text-[11px] font-bold text-[#D4AF37]">1. Llave privada (.key)</label>
+                      <input type="file" accept=".key,.json,application/json" onchange="ui.handleKeyFileUpload(this)"
+                        class="block w-full text-xs text-[#C0C0C8] file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#D4AF37]/20 file:text-[#D4AF37] hover:file:bg-[#D4AF37]/30 cursor-pointer" />
+                      ${keyReady ? `<p class="text-[11px] text-emerald-400 font-semibold">✓ Llave verificada (${escapeHtml(state.loadedDeviceKeyLabel)})</p>` : ''}
+                    </div>
+                  `}
+
+                  <div>
+                    <label class="block text-[11px] font-bold text-[#C0C0C8] mb-1">${trustedBypass ? 'Clave Maestra' : '2. Clave Maestra'}</label>
+                    <div class="relative">
+                      <input id="pin-input" type="${state.showAuthKeyPlain ? 'text' : 'password'}" autocomplete="current-password" placeholder="Ingresa tu Clave Maestra" ${remainingLockSec > 0 || state.authBusy ? 'disabled' : ''}
+                        class="w-full py-3 pl-4 pr-11 rounded-xl bg-[#09090F] border border-white/15 text-sm font-bold text-white tracking-wide" />
+                      <button type="button" onclick="ui.toggleAuthKeyVisibility()" tabindex="-1"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#C0C0C8] hover:text-white">
+                        ${state.showAuthKeyPlain ? 'Ocultar' : 'Ver'}
+                      </button>
+                    </div>
+                  </div>
+
+                  ${!trustedBypass && !isStrictKeyMode() ? `
+                    <label class="flex items-center gap-2 text-xs text-[#C0C0C8] cursor-pointer">
+                      <input type="checkbox" ${state.trustThisDevice ? 'checked' : ''} onchange="ui.toggleTrustDevice(this.checked)" />
+                      Recordar este dispositivo como autorizado
+                    </label>
+                  ` : ''}
+
+                  ${remainingLockSec > 0
+                    ? `<p class="text-xs text-red-400 text-center font-semibold">Bloqueado por seguridad. Intenta en ${remainingLockSec}s.</p>`
+                    : (state.pinError ? `<p class="text-xs text-red-400 text-center font-semibold">${escapeHtml(state.pinError)}</p>` : '')
+                  }
+
+                  <div class="flex gap-2">
+                    <button type="button" onclick="ui.closePinModal()" class="flex-1 py-2.5 rounded-xl border border-white/15 text-xs">Cancelar</button>
+                    <button type="submit" ${remainingLockSec > 0 || state.authBusy ? 'disabled' : ''} class="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090F] font-extrabold text-xs disabled:opacity-40">
+                      ${state.authBusy ? 'Verificando...' : 'Entrar'}
+                    </button>
                   </div>
                 </form>
               </div>
@@ -2075,18 +3119,18 @@
         }
 
         const activeEl = document.activeElement;
-        const shouldRestoreCrm = activeEl && activeEl.id === 'crm-search-input';
-        const selStart = shouldRestoreCrm ? activeEl.selectionStart : null;
-        const selEnd = shouldRestoreCrm ? activeEl.selectionEnd : null;
+        const restoreId = activeEl && (activeEl.id === 'crm-search-input' || activeEl.id === 'agenda-search-input') ? activeEl.id : null;
+        const selStart = restoreId ? activeEl.selectionStart : null;
+        const selEnd = restoreId ? activeEl.selectionEnd : null;
 
         root.innerHTML = html;
 
-        if (shouldRestoreCrm) {
-          const crmInput = document.getElementById('crm-search-input');
-          if (crmInput) {
-            crmInput.focus();
+        if (restoreId) {
+          const targetInput = document.getElementById(restoreId);
+          if (targetInput) {
+            targetInput.focus();
             if (selStart !== null && selEnd !== null) {
-              crmInput.setSelectionRange(selStart, selEnd);
+              targetInput.setSelectionRange(selStart, selEnd);
             }
           }
         }
