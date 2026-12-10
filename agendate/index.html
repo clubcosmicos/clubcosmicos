@@ -152,19 +152,19 @@
       // =======================================================================
       // CONFIGURACIÓN Y SEGURIDAD ACICALATÉ
       // =======================================================================
-      const STUDIO_WHATSAPP = '573136620720';
+      const STUDIO_WHATSAPP = '573167986363';
       const BRAND_LOGO_SRC = window.location.protocol.startsWith('http')
         ? '/agendate/logo-club-cosmicos.jpg'
         : 'logo-club-cosmicos.jpg';
 
       const WORK_START_MIN = 9 * 60;          // 9:00 AM
       const WORK_END_WEEKDAY_MIN = 21 * 60;   // 9:00 PM (Lun - Sáb)
-      const WORK_END_SUNDAY_MIN = 19 * 60;    // 7:00 PM (Domingos)
+      const WORK_END_SUNDAY_MIN = 0;          // Domingo cerrado
       const SLOT_STEP_MIN = 30;
       const MIN_TODAY_LEAD_MIN = 15;
 
       const STORAGE_KEYS = {
-        services: 'acicalate_services_v6',
+        services: 'acicalate_services_v7',
         appointments: 'acicalate_appointments_v5',
         blocks: 'acicalate_blocks_v5',
         authConfig: 'acicalate_admin_auth_v3',
@@ -389,48 +389,65 @@
       } catch {}
 
       // =======================================================================
-      // CATÁLOGO (CORTE Y CORTE CON CERVEZA = 30 MIN)
+      // CATÁLOGO COSMICOS CLUB · SERVICIOS Y EXPERIENCIAS
       // =======================================================================
       const INITIAL_SERVICES = [
-        { id: 'srv-corte-cerveza', type: 'service', name: 'Corte con Cerveza', duration: 30, price: 30000 },
-        { id: 'srv-corte', type: 'service', name: 'Corte', duration: 30, price: 28000 },
+        { id: 'srv-corte', type: 'service', name: 'Corte + 1 Águila Negra', duration: 30, price: 30000, description: 'Corte personalizado con un diseño de águila negra incluido.' },
         { id: 'srv-barba', type: 'service', name: 'Barba', duration: 30, price: 20000 },
-        { id: 'srv-corte-barba', type: 'service', name: 'Corte con Barba', duration: 60, price: 40000 },
         { id: 'srv-cejas', type: 'service', name: 'Cejas', duration: 15, price: 8000 },
-        { id: 'srv-mascarilla', type: 'service', name: 'Mascarilla', duration: 15, price: 10000 },
-
-        // MEMBRESÍAS SOLO CORTE (10% OFF)
-        { id: 'mem-2', type: 'membership', membershipGroup: 'corte', name: 'Membresía 2 Cortes / mes', duration: 30, regularPrice: 56000, price: 50400 },
-        { id: 'mem-3', type: 'membership', membershipGroup: 'corte', name: 'Membresía 3 Cortes / mes', duration: 30, regularPrice: 84000, price: 75600 },
-        { id: 'mem-4', type: 'membership', membershipGroup: 'corte', name: 'Membresía 4 Cortes / mes', duration: 30, regularPrice: 112000, price: 100800 },
-        { id: 'mem-5', type: 'membership', membershipGroup: 'corte', name: 'Membresía 5 Cortes / mes', duration: 30, regularPrice: 140000, price: 126000 },
-
-        // MEMBRESÍAS CORTE CON BARBA (10% OFF)
-        { id: 'mem-cb-2', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 2 Cortes + Barba / mes', duration: 60, regularPrice: 80000, price: 72000 },
-        { id: 'mem-cb-3', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 3 Cortes + Barba / mes', duration: 60, regularPrice: 120000, price: 108000 },
-        { id: 'mem-cb-4', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 4 Cortes + Barba / mes', duration: 60, regularPrice: 160000, price: 144000 },
-        { id: 'mem-cb-5', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 5 Cortes + Barba / mes', duration: 60, regularPrice: 200000, price: 180000 }
+        { id: 'srv-marcada-barba', type: 'service', name: 'Marcada de barba', duration: 15, price: 12000 },
+        { id: 'srv-marcada-corte', type: 'service', name: 'Marcada de corte', duration: 15, price: 12000 },
+        { id: 'srv-mascarilla-negra', type: 'service', name: 'Mascarilla facial negra', duration: 15, price: 9000 },
+        {
+          id: 'pkg-cosmic-black-signature',
+          type: 'service',
+          bundle: true,
+          name: 'COSMIC BLACK SIGNATURE',
+          description: 'Corte + 1 Águila Negra · Cejas · Marcada de barba · Marcada de corte · Mascarilla facial negra.',
+          duration: 90,
+          regularPrice: 71000,
+          price: 59900
+        },
+        {
+          id: 'pkg-cosmic-black-signature-barba',
+          type: 'service',
+          bundle: true,
+          name: 'COSMIC BLACK SIGNATURE + BARBA',
+          description: 'Todo el ritual Signature, más perfilado y arreglo de barba.',
+          duration: 120,
+          regularPrice: 91000,
+          price: 74900
+        },
+        // MEMBRESÍAS · 10% DE AHORRO
+        { id: 'mem-2', type: 'membership', membershipGroup: 'corte', name: 'Membresía 2 Cortes / mes', duration: 30, regularPrice: 60000, price: 54000 },
+        { id: 'mem-3', type: 'membership', membershipGroup: 'corte', name: 'Membresía 3 Cortes / mes', duration: 30, regularPrice: 90000, price: 81000 },
+        { id: 'mem-4', type: 'membership', membershipGroup: 'corte', name: 'Membresía 4 Cortes / mes', duration: 30, regularPrice: 120000, price: 108000 },
+        { id: 'mem-5', type: 'membership', membershipGroup: 'corte', name: 'Membresía 5 Cortes / mes', duration: 30, regularPrice: 150000, price: 135000 },
+        { id: 'mem-cb-2', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 2 Cortes + Barba / mes', duration: 60, regularPrice: 100000, price: 90000 },
+        { id: 'mem-cb-3', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 3 Cortes + Barba / mes', duration: 60, regularPrice: 150000, price: 135000 },
+        { id: 'mem-cb-4', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 4 Cortes + Barba / mes', duration: 60, regularPrice: 200000, price: 180000 },
+        { id: 'mem-cb-5', type: 'membership', membershipGroup: 'corte-barba', name: 'Membresía 5 Cortes + Barba / mes', duration: 60, regularPrice: 250000, price: 225000 }
       ];
 
       function loadServicesWithMigration() {
         try {
-          const rawV6 = localStorage.getItem(STORAGE_KEYS.services);
-          if (rawV6) {
-            const parsed = JSON.parse(rawV6);
+          const current = localStorage.getItem(STORAGE_KEYS.services);
+          if (current) {
+            const parsed = JSON.parse(current);
             if (Array.isArray(parsed) && parsed.length > 0) return parsed;
           }
-          const rawV5 = localStorage.getItem('acicalate_services_v5');
-          if (rawV5) {
-            const parsedV5 = JSON.parse(rawV5);
-            if (Array.isArray(parsedV5) && parsedV5.length > 0) {
-              const idsTo30 = new Set(['srv-corte-cerveza', 'srv-corte', 'mem-2', 'mem-3', 'mem-4', 'mem-5']);
-              const migrated = parsedV5.map(s => (idsTo30.has(s.id) ? { ...s, duration: 30 } : s));
-              localStorage.setItem(STORAGE_KEYS.services, JSON.stringify(migrated));
-              return migrated;
-            }
-          }
-        } catch {}
-        return INITIAL_SERVICES;
+          const legacyRaw = localStorage.getItem('acicalate_services_v6')
+            || localStorage.getItem('acicalate_services_v5');
+          const legacy = legacyRaw ? JSON.parse(legacyRaw) : [];
+          const customMemberships = Array.isArray(legacy)
+            ? legacy.filter(s => s && s.type === 'membership' && !INITIAL_SERVICES.some(base => base.id === s.id))
+            : [];
+          const migrated = [...INITIAL_SERVICES, ...customMemberships];
+          localStorage.setItem(STORAGE_KEYS.services, JSON.stringify(migrated));
+          return migrated;
+        } catch {
+          return INITIAL_SERVICES;
+        }
       }
 
       // --- UTILIDADES ---
@@ -485,7 +502,7 @@
       }
 
       function getWorkEndMin(isoDate) {
-        return isSundayDate(isoDate) ? WORK_END_SUNDAY_MIN : WORK_END_WEEKDAY_MIN;
+        return isSundayDate(isoDate) ? 0 : WORK_END_WEEKDAY_MIN;
       }
 
       function getTodayStr() {
@@ -904,7 +921,7 @@
         srvFormName: '',
         srvFormDuration: 30,
         srvFormRegularPrice: 56000,
-        srvFormPrice: 28000,
+        srvFormPrice: 30000,
 
         crmSearch: '',
         toastMsg: '',
@@ -1390,13 +1407,19 @@
           const exists = state.selectedItemIds.includes(id);
           if (exists) {
             state.selectedItemIds = state.selectedItemIds.filter(x => x !== id);
+          } else if (item.bundle) {
+            state.selectedItemIds = [id];
           } else if (item.type === 'membership') {
             state.selectedItemIds = state.selectedItemIds.filter(x => {
               const s = state.services.find(srv => srv.id === x);
-              return s && s.type !== 'membership';
+              return s && s.type !== 'membership' && !s.bundle;
             });
             state.selectedItemIds.push(id);
           } else {
+            state.selectedItemIds = state.selectedItemIds.filter(x => {
+              const s = state.services.find(srv => srv.id === x);
+              return !s || !s.bundle;
+            });
             state.selectedItemIds.push(id);
           }
 
@@ -1963,7 +1986,7 @@
           state.srvFormName = '';
           state.srvFormDuration = 30;
           state.srvFormRegularPrice = 56000;
-          state.srvFormPrice = 28000;
+          state.srvFormPrice = 30000;
           render();
         },
 
@@ -2002,7 +2025,7 @@
           state.srvFormName = '';
           state.srvFormDuration = 30;
           state.srvFormRegularPrice = 56000;
-          state.srvFormPrice = 28000;
+          state.srvFormPrice = 30000;
           notify('Catálogo actualizado');
         },
 
@@ -2356,12 +2379,16 @@
             displayedCatalog.forEach(srv => {
               const isSelected = state.selectedItemIds.includes(srv.id);
               const isMem = srv.type === 'membership';
+              const isBundle = Boolean(srv.bundle);
+              const saving = Number(srv.regularPrice || 0) - Number(srv.price || 0);
 
               html += `
                 <button type="button" onclick="ui.toggleCatalogItem('${srv.id}')" class="group text-left p-4 rounded-2xl transition-all duration-200 flex items-center justify-between gap-3 ${
                   isSelected
                     ? 'luxury-card-selected'
-                    : 'luxury-card hover:border-[#D4AF37]/40 hover:-translate-y-0.5'
+                    : isBundle
+                      ? 'luxury-card border-[#D4AF37]/45 bg-gradient-to-br from-[#211B0D]/90 to-[#090B12] hover:border-[#F5DF96] hover:-translate-y-0.5'
+                      : 'luxury-card hover:border-[#D4AF37]/40 hover:-translate-y-0.5'
                 }">
                   <div class="flex items-center gap-3 min-w-0">
                     <span class="w-5 h-5 rounded-lg border flex items-center justify-center text-[11px] shrink-0 transition ${
@@ -2370,13 +2397,16 @@
                         : 'border-white/20 bg-white/[0.02] text-transparent group-hover:border-[#D4AF37]/50'
                     }">✓</span>
                     <div class="min-w-0">
-                      <h3 class="font-semibold text-white text-sm truncate tracking-tight">${escapeHtml(srv.name)}</h3>
-                      <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[10px] text-slate-300 font-medium tabular-nums">⏱ ${srv.duration} min</span>
+                      ${isBundle ? '<span class="inline-flex mb-1 px-2 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[9px] uppercase tracking-[0.18em] font-extrabold text-[#F5DF96]">Experiencia exclusiva · Ahorro especial</span>' : ''}
+                      <h3 class="font-semibold text-white text-sm tracking-tight ${isBundle ? 'whitespace-normal leading-snug' : 'truncate'}">${escapeHtml(srv.name)}</h3>
+                      ${srv.description ? `<p class="mt-1 text-[10px] leading-relaxed text-slate-300 max-w-[28rem]">${escapeHtml(srv.description)}</p>` : ''}
+                      <span class="inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[10px] text-slate-300 font-medium tabular-nums">⏱ ${srv.duration} min</span>
+                      ${isBundle && saving > 0 ? `<span class="inline-flex ml-1 items-center mt-2 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/20 text-[10px] font-bold text-emerald-300">Ahorras ${formatCOP(saving)}</span>` : ''}
                     </div>
                   </div>
 
                   <div class="text-right shrink-0 tabular-nums">
-                    ${isMem && srv.regularPrice ? `<span class="block text-[10px] line-through text-slate-500">${formatCOP(srv.regularPrice)}</span>` : ''}
+                    ${srv.regularPrice && srv.regularPrice > srv.price ? `<span class="block text-[10px] line-through text-slate-500">${formatCOP(srv.regularPrice)}</span>` : ''}
                     <span class="text-sm sm:text-base font-extrabold ${isSelected ? 'gold-text-gradient' : 'text-white'}">
                       ${formatCOP(srv.price)}${isMem ? '<span class="text-[10px] font-medium text-slate-400">/mes</span>' : ''}
                     </span>
@@ -2432,7 +2462,7 @@
                         <div class="text-[10px] uppercase tracking-wider font-bold">${day.dayName}</div>
                         <div class="text-base sm:text-lg font-extrabold tabular-nums leading-tight my-0.5 ${isClosedOrFull && !active ? 'text-slate-600' : 'text-white'}">${day.dayNumber}</div>
                         <div class="text-[10px] font-medium ${active ? 'text-blue-100' : isClosedOrFull ? 'text-red-400/60' : 'text-emerald-400/85'}">
-                          ${isClosedOrFull ? 'Lleno' : `${daySlotCount} disp.`}
+                          ${isSundayDate(day.iso) ? 'Cerrado' : isClosedOrFull ? 'Lleno' : `${daySlotCount} disp.`}
                         </div>
                       </button>
                     `;
